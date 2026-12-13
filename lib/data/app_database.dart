@@ -127,6 +127,74 @@ class AppDatabase {
     });
   }
 
+  Future<Map<String, Object?>?> currentPettyCashPeriod() async {
+    final db = await database;
+    final rows = await db.query('petty_cash_periods',
+        where: "status = 'open'", orderBy: 'id DESC', limit: 1);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<Map<String, Object?>?> previousPettyCashPeriod() async {
+    final db = await database;
+    final rows = await db.query('petty_cash_periods',
+        where: "status = 'closed'", orderBy: 'id DESC', limit: 1);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<void> initializeFirstPettyCashPeriod(int firstNumber) async {
+    if (firstNumber < 1) {
+      throw ArgumentError('شماره تنخواه باید عددی مثبت باشد.');
+    }
+    final db = await database;
+    await db.transaction((txn) async {
+      final existing = await txn.query('petty_cash_periods', limit: 1);
+      if (existing.isNotEmpty) {
+        throw StateError('شماره‌گذاری تنخواه قبلاً آغاز شده است.');
+      }
+      final balanceRows = await txn.rawQuery(
+          'SELECT COALESCE(SUM(amount_rial * direction), 0) AS balance FROM cash_movements');
+      final balance = (balanceRows.first['balance'] as num).toInt();
+      final now = DateTime.now().toIso8601String();
+      await txn.insert('petty_cash_periods', {
+        'period_number': firstNumber.toString(),
+        'opened_at': now,
+        'opening_balance_rial': balance,
+        'status': 'open',
+      });
+    });
+  }
+
+  Future<int> startNextPettyCashPeriod() async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('petty_cash_periods',
+          where: "status = 'open'", orderBy: 'id DESC', limit: 1);
+      if (rows.isEmpty) {
+        throw StateError('ابتدا شماره اولین تنخواه را ثبت کنید.');
+      }
+      final current = rows.first;
+      final currentNumber = int.tryParse(current['period_number'] as String);
+      if (currentNumber == null || currentNumber < 1 || currentNumber >= 2147483647) {
+        throw StateError('شماره تنخواه فعلی معتبر نیست.');
+      }
+      final balanceRows = await txn.rawQuery(
+          'SELECT COALESCE(SUM(amount_rial * direction), 0) AS balance FROM cash_movements');
+      final balance = (balanceRows.first['balance'] as num).toInt();
+      final now = DateTime.now().toIso8601String();
+      await txn.update('petty_cash_periods', {
+        'closed_at': now,
+        'closing_balance_rial': balance,
+        'status': 'closed',
+      }, where: 'id = ?', whereArgs: [current['id']]);
+      return txn.insert('petty_cash_periods', {
+        'period_number': (currentNumber + 1).toString(),
+        'opened_at': now,
+        'opening_balance_rial': balance,
+        'status': 'open',
+      });
+    });
+  }
+
   String? _nullableText(String? value) {
     final trimmed = value?.trim();
     return trimmed == null || trimmed.isEmpty ? null : trimmed;
