@@ -80,6 +80,70 @@ class AppDatabase {
     );
   }
 
+
+  Future<List<Map<String, Object?>>> allExpenseCategories() async {
+    final db = await database;
+    return db.query('expense_categories',
+        columns: ['id', 'name', 'is_active'], orderBy: 'id');
+  }
+
+  Future<int> addExpenseCategory(String name) async {
+    final cleanName = name.trim();
+    if (cleanName.isEmpty) throw ArgumentError('نام مرکز هزینه را وارد کنید.');
+    final db = await database;
+    final existing = await db.query('expense_categories',
+        where: 'name = ?', whereArgs: [cleanName], limit: 1);
+    if (existing.isNotEmpty) {
+      throw StateError('این نام قبلاً ثبت شده است؛ اگر غیرفعال است آن را فعال کنید.');
+    }
+    return db.insert('expense_categories', {
+      'name': cleanName, 'is_active': 1,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  Future<int> renameExpenseCategory(int id, String name) async {
+    final cleanName = name.trim();
+    if (cleanName.isEmpty) throw ArgumentError('نام مرکز هزینه را وارد کنید.');
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query('expense_categories',
+          where: 'id = ?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) throw StateError('مرکز هزینه پیدا نشد.');
+      final duplicate = await txn.query('expense_categories',
+          where: 'name = ? AND id != ?', whereArgs: [cleanName, id], limit: 1);
+      if (duplicate.isNotEmpty) throw StateError('این نام قبلاً ثبت شده است.');
+      final used = await txn.rawQuery(
+          'SELECT COUNT(*) AS total FROM expenses WHERE category_id = ?', [id]);
+      final usageCount = (used.first['total'] as num).toInt();
+      if (usageCount > 0) {
+        // Preserve historical reports: used categories are versioned, not renamed in place.
+        await txn.update('expense_categories', {'is_active': 0},
+            where: 'id = ?', whereArgs: [id]);
+        return txn.insert('expense_categories', {
+          'name': cleanName, 'is_active': 1,
+          'created_at': DateTime.now().toIso8601String(),
+        });
+      }
+      await txn.update('expense_categories', {'name': cleanName},
+          where: 'id = ?', whereArgs: [id]);
+      return id;
+    });
+  }
+
+  Future<void> setExpenseCategoryActive(int id, bool active) async {
+    final db = await database;
+    if (!active) {
+      final countRows = await db.rawQuery(
+          'SELECT COUNT(*) AS total FROM expense_categories WHERE is_active = 1');
+      if ((countRows.first['total'] as num).toInt() <= 1) {
+        throw StateError('حداقل یک مرکز هزینه باید فعال بماند.');
+      }
+    }
+    await db.update('expense_categories', {'is_active': active ? 1 : 0},
+        where: 'id = ?', whereArgs: [id]);
+  }
+
   Future<int> cashBalanceRial() async {
     final db = await database;
     final rows = await db.rawQuery(
