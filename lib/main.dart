@@ -1034,6 +1034,109 @@ class _PettyCashPeriodDetailPageState extends State<PettyCashPeriodDetailPage> {
   @override
   void initState() { super.initState(); _future = AppDatabase.instance.pettyCashPeriodDetails(widget.periodId); }
 
+  void _reload() => setState(() => _future = AppDatabase.instance.pettyCashPeriodDetails(widget.periodId));
+
+  Future<String?> _reasonDialog(String title) async {
+    final controller = TextEditingController();
+    final value = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: TextField(controller: controller, autofocus: true, maxLines: 2,
+        decoration: const InputDecoration(labelText: 'دلیل اصلاح یا حذف')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('تأیید')),
+      ],
+    ));
+    controller.dispose();
+    return value;
+  }
+
+  Future<void> _editActive(Map<String,Object?> expense) async {
+    final amount = TextEditingController(text: _formatRialArchive((expense['amount_rial'] as num).toInt()));
+    final description = TextEditingController(text: expense['description']?.toString() ?? '');
+    final reason = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text('اصلاح سند ${expense['document_number']}'),
+      content: SizedBox(width: 360, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: amount, keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'مبلغ جدید (ریال)')),
+        const SizedBox(height: 10),
+        TextField(controller: description, decoration: const InputDecoration(labelText: 'شرح هزینه')),
+        const SizedBox(height: 10),
+        TextField(controller: reason, maxLines: 2, decoration: const InputDecoration(labelText: 'دلیل اصلاح')),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx,false), child: const Text('انصراف')),
+        FilledButton(onPressed: () => Navigator.pop(ctx,true), child: const Text('ذخیره اصلاحات')),
+      ],
+    ));
+    if (ok != true) { amount.dispose(); description.dispose(); reason.dispose(); return; }
+    try {
+      final raw = _digitsOnly(amount.text);
+      final newAmount = int.tryParse(raw);
+      if (newAmount == null) throw StateError('مبلغ جدید را درست وارد کنید.');
+      await AppDatabase.instance.updateActiveExpense(
+        expenseId: (expense['id'] as num).toInt(),
+        categoryId: (expense['category_id'] as num).toInt(),
+        amountRial: newAmount,
+        expenseDate: DateTime.parse(expense['expense_date'].toString()),
+        description: description.text,
+        payee: expense['payee']?.toString(),
+        invoiceNumber: expense['invoice_number']?.toString(),
+        reason: reason.text,
+      );
+      _reload();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اصلاح هزینه ثبت شد.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('اصلاح انجام نشد: $e')));
+    } finally { amount.dispose(); description.dispose(); reason.dispose(); }
+  }
+
+  Future<void> _deleteActive(Map<String,Object?> expense) async {
+    final reason = await _reasonDialog('حذف سند ${expense['document_number']}');
+    if (reason == null || reason.isEmpty) return;
+    try {
+      await AppDatabase.instance.deleteActiveExpense(
+        expenseId: (expense['id'] as num).toInt(), reason: reason);
+      _reload();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('سند حذف و اثر مالی آن برگشت داده شد.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('حذف انجام نشد: $e')));
+    }
+  }
+
+  Future<void> _correctClosed(Map<String,Object?> expense) async {
+    final amount = TextEditingController(text: _formatRialArchive((expense['amount_rial'] as num).toInt()));
+    final reason = TextEditingController();
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text('سند اصلاحی ${expense['document_number']}'),
+      content: SizedBox(width: 340, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('مبلغ صحیح را وارد کنید. اثر اختلاف در تنخواه فعال ثبت می‌شود و گزارش دوره بسته تغییر نمی‌کند.'),
+        const SizedBox(height: 10),
+        TextField(controller: amount, keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'مبلغ صحیح (ریال)')),
+        const SizedBox(height: 10),
+        TextField(controller: reason, maxLines: 2, decoration: const InputDecoration(labelText: 'دلیل سند اصلاحی')),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx,false), child: const Text('انصراف')),
+        FilledButton(onPressed: () => Navigator.pop(ctx,true), child: const Text('ثبت سند اصلاحی')),
+      ],
+    ));
+    if (ok != true) { amount.dispose(); reason.dispose(); return; }
+    try {
+      final newAmount = int.tryParse(_digitsOnly(amount.text));
+      if (newAmount == null) throw StateError('مبلغ صحیح را وارد کنید.');
+      await AppDatabase.instance.correctClosedPeriodExpense(
+        expenseId: (expense['id'] as num).toInt(),
+        correctedAmountRial: newAmount, reason: reason.text);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('سند اصلاحی در تنخواه فعال ثبت شد؛ گزارش دوره قبلی دست‌نخورده ماند.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ثبت سند اصلاحی انجام نشد: $e')));
+    } finally { amount.dispose(); reason.dispose(); }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('جزئیات تنخواه')),
@@ -1065,8 +1168,24 @@ class _PettyCashPeriodDetailPageState extends State<PettyCashPeriodDetailPage> {
                 child: Text(_persianDigits((i+1).toString()), style: const TextStyle(color: Color(0xFF9A593B), fontWeight: FontWeight.bold))),
               title: Text(expenses[i]['description']?.toString() ?? 'بدون شرح', maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle: Text('${expenses[i]['category_name']}  •  ${_persianDigits(expenses[i]['expense_date'].toString().substring(0,10))}'),
-              trailing: Text('${_formatRialArchive((expenses[i]['amount_rial'] as num).toInt())} ریال',
-                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('${_formatRialArchive((expenses[i]['amount_rial'] as num).toInt())} ریال',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                PopupMenuButton<String>(
+                  tooltip: 'عملیات سند',
+                  onSelected: (action) {
+                    if (action == 'edit') _editActive(expenses[i]);
+                    if (action == 'delete') _deleteActive(expenses[i]);
+                    if (action == 'correct') _correctClosed(expenses[i]);
+                  },
+                  itemBuilder: (_) => closed
+                    ? [const PopupMenuItem(value: 'correct', child: Text('ثبت سند اصلاحی'))]
+                    : [
+                        const PopupMenuItem(value: 'edit', child: Text('اصلاح هزینه')),
+                        const PopupMenuItem(value: 'delete', child: Text('حذف هزینه')),
+                      ],
+                ),
+              ]),
             )),
         ]);
       }),
