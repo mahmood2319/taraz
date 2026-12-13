@@ -120,6 +120,119 @@ class _DashboardPageState extends State<DashboardPage> {
         const SnackBar(content: Text('سند هزینه با موفقیت ثبت شد.')));
     }
   }
+
+  Future<void> _managePettyCashNumber() async {
+    final db = AppDatabase.instance;
+    Map<String, Object?>? current = await db.currentPettyCashPeriod();
+    Map<String, Object?>? previous = await db.previousPettyCashPeriod();
+    final numberController = TextEditingController();
+    String? errorText;
+    bool busy = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          Future<void> initialize() async {
+            final number = int.tryParse(_digitsOnly(numberController.text));
+            if (number == null || number < 1) {
+              setDialogState(() => errorText = 'یک شماره صحیح و بزرگ‌تر از صفر وارد کنید.');
+              return;
+            }
+            setDialogState(() { busy = true; errorText = null; });
+            try {
+              await db.initializeFirstPettyCashPeriod(number);
+              current = await db.currentPettyCashPeriod();
+              previous = await db.previousPettyCashPeriod();
+              setDialogState(() => busy = false);
+            } catch (error) {
+              setDialogState(() { busy = false; errorText = error.toString(); });
+            }
+          }
+
+          Future<void> issueNext() async {
+            setDialogState(() { busy = true; errorText = null; });
+            try {
+              await db.startNextPettyCashPeriod();
+              current = await db.currentPettyCashPeriod();
+              previous = await db.previousPettyCashPeriod();
+              setDialogState(() => busy = false);
+            } catch (error) {
+              setDialogState(() { busy = false; errorText = error.toString(); });
+            }
+          }
+
+          return AlertDialog(
+            title: const Text('شماره‌گذاری تنخواه'),
+            content: SizedBox(
+              width: 340,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (current == null) ...[
+                    const Text('شماره اولین تنخواه را خودتان وارد کنید. شماره‌های بعدی به‌ترتیب خودکار صادر می‌شوند.'),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: numberController,
+                      autofocus: true,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'شماره اولین تنخواه',
+                        hintText: 'مثلاً ۳۲',
+                      ),
+                    ),
+                  ] else ...[
+                    const Text('شماره تنخواه جاری'),
+                    const SizedBox(height: 4),
+                    Text(
+                      _persianDigits(current!['period_number'] as String),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800,
+                        color: Color(0xFFB56A45)),
+                    ),
+                    if (previous != null) ...[
+                      const SizedBox(height: 10),
+                      Text('شماره تنخواه قبلی: ${_persianDigits(previous!['period_number'] as String)}'),
+                    ],
+                    const SizedBox(height: 12),
+                    const Text(
+                      'با صدور شماره بعدی، دوره فعلی بسته و شماره بعدی به‌صورت خودکار ثبت می‌شود.',
+                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                    ),
+                  ],
+                  if (errorText != null) ...[
+                    const SizedBox(height: 10),
+                    Text(errorText!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.pop(dialogContext),
+                child: const Text('بستن'),
+              ),
+              if (current == null)
+                FilledButton(
+                  onPressed: busy ? null : initialize,
+                  child: Text(busy ? 'در حال ثبت...' : 'ثبت شماره شروع'),
+                )
+              else
+                FilledButton(
+                  onPressed: busy ? null : issueNext,
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB56A45)),
+                  child: Text(busy ? 'در حال صدور...' : 'صدور تنخواه بعدی'),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+    numberController.dispose();
+    if (mounted) setState(() => _dashboardFuture = _loadDashboard());
+  }
+
   String _formatRial(int value) {
     final digits = value.abs().toString().replaceAllMapped(
       RegExp(r'\B(?=(\d{3})+(?!\d))'), (match) => '٬');
@@ -164,8 +277,8 @@ class _DashboardPageState extends State<DashboardPage> {
               Expanded(child: _ActionTile(icon: Icons.receipt_long_outlined, title: 'گزارش‌ها',
                 subtitle: 'ریز و تجمیعی', onTap: () {})),
               const SizedBox(width: 12),
-              Expanded(child: _ActionTile(icon: Icons.lock_outline, title: 'بستن دوره',
-                subtitle: 'تسویه حساب', onTap: () {})),
+              Expanded(child: _ActionTile(icon: Icons.format_list_numbered, title: 'شماره تنخواه',
+                subtitle: 'تنظیم و صدور خودکار', onTap: _managePettyCashNumber)),
             ]),
             const SizedBox(height: 22),
             Card(child: ListTile(leading: const CircleAvatar(child: Icon(Icons.category_outlined)),
