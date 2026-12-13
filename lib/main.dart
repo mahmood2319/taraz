@@ -420,6 +420,7 @@ class _DashboardPageState extends State<DashboardPage> {
 }
 
 
+// Branded print preview for the official Taraz petty-cash settlement report.
 class PeriodPrintPreviewPage extends StatefulWidget {
   final Map<String, Object?> report;
   const PeriodPrintPreviewPage({super.key, required this.report});
