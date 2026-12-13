@@ -1,7 +1,8 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:pdf/pdf.dart' show PdfColors, PdfPageFormat;
+import 'package:pdf/pdf.dart' show PdfColor, PdfColors, PdfPageFormat;
 import 'package:printing/printing.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shamsi_date/shamsi_date.dart';
@@ -323,11 +324,6 @@ class _DashboardPageState extends State<DashboardPage> {
     ));
   }
 
-  String _formatJalaliDate(String value) {
-    final date = Jalali.fromDateTime(DateTime.parse(value));
-    return _persianDigits('${date.year}/${date.month.toString().padLeft(2, '0')}/${date.day.toString().padLeft(2, '0')}');
-  }
-
   String _formatRial(int value) {
     final digits = value.abs().toString().replaceAllMapped(
       RegExp(r'\B(?=(\d{3})+(?!\d))'), (match) => '٬');
@@ -451,7 +447,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
     return _persianDigits('${d.year}/${d.month.toString().padLeft(2, '0')}/${d.day.toString().padLeft(2, '0')}');
   }
 
-  Future<List<int>> _makePdf(PdfPageFormat format) async {
+  Future<Uint8List> _makePdf(PdfPageFormat format) async {
     final fontData = await rootBundle.load('fonts/Vazirmatn[wght].ttf');
     final font = pw.Font.ttf(fontData);
     final pdf = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: font));
@@ -616,7 +612,6 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
     ]),
   );
 }
-pw.Widget _unusedPrintHelper() => pw.SizedBox();
 
 class ExpenseFormPage extends StatefulWidget {
   const ExpenseFormPage({super.key});
