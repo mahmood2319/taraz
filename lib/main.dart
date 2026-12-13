@@ -83,8 +83,11 @@ class TarazApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFFF7F3EE),
         appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF7F3EE),
           foregroundColor: Color(0xFF263238), centerTitle: false),
-        cardTheme: CardThemeData(color: Colors.white, elevation: 1,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+        cardTheme: CardThemeData(color: const Color(0xFFFFFEFC), elevation: 2,
+          shadowColor: const Color(0xFF604936).withOpacity(.08),
+          margin: const EdgeInsets.symmetric(vertical: 5),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: Color(0xFFEDE3D8)))),
         inputDecorationTheme: InputDecorationTheme(
           filled: true, fillColor: Colors.white,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
@@ -340,6 +343,10 @@ class _DashboardPageState extends State<DashboardPage> {
               Expanded(child: _ActionTile(icon: Icons.format_list_numbered, title: 'شماره تنخواه',
                 subtitle: 'تنظیم و صدور خودکار', onTap: _managePettyCashNumber)),
             ]),
+            const SizedBox(height: 12),
+            _ActionTile(icon: Icons.inventory_2_outlined, title: 'بایگانی تنخواه‌ها',
+              subtitle: 'مشاهده سوابق و گزارش دوره‌های قبلی',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PettyCashArchivePage()))),
             const SizedBox(height: 12),
             _ActionTile(icon: Icons.lock_outline, title: 'بستن تنخواه', subtitle: 'توقف ثبت هزینه و گزارش چاپی', onTap: _closePettyCashPeriod),
             const SizedBox(height: 22),
@@ -680,6 +687,137 @@ class _ExpenseFormPageState extends State<ExpenseFormPage> {
   }
 }
 
+
+
+class PettyCashArchivePage extends StatefulWidget {
+  const PettyCashArchivePage({super.key});
+  @override
+  State<PettyCashArchivePage> createState() => _PettyCashArchivePageState();
+}
+
+class _PettyCashArchivePageState extends State<PettyCashArchivePage> {
+  late Future<List<Map<String, Object?>>> _future;
+  @override
+  void initState() { super.initState(); _future = AppDatabase.instance.pettyCashPeriodHistory(); }
+
+  String _date(Object? value) {
+    if (value == null) return '—';
+    final d = Jalali.fromDateTime(DateTime.parse(value.toString()));
+    return _persianDigits('${d.year}/${d.month.toString().padLeft(2,'0')}/${d.day.toString().padLeft(2,'0')}');
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('بایگانی تنخواه‌ها')),
+    body: FutureBuilder<List<Map<String, Object?>>>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return Center(child: Text('خطا در دریافت سوابق: ${snapshot.error}'));
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        final periods = snapshot.data!;
+        if (periods.isEmpty) return const Center(child: Text('هنوز تنخواهی ثبت نشده است.'));
+        return ListView(padding: const EdgeInsets.all(16), children: [
+          Container(padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft,
+                colors: [Color(0xFF34464A), Color(0xFF65776B)]),
+              borderRadius: BorderRadius.circular(22)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('تاریخچه مالی تراز', style: TextStyle(color: Colors.white70)),
+              const SizedBox(height: 5),
+              Text('${_persianDigits(periods.length.toString())} دوره تنخواه',
+                style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 3),
+              const Text('برای مشاهده جزئیات هر دوره، آن را انتخاب کنید.',
+                style: TextStyle(color: Colors.white70, fontSize: 12)),
+            ])),
+          const SizedBox(height: 10),
+          for (final p in periods)
+            Card(child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => PettyCashPeriodDetailPage(periodId: p['id'] as int))),
+              child: Padding(padding: const EdgeInsets.all(16), child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
+                    CircleAvatar(backgroundColor: (p['status']=='open') ? const Color(0xFFE0EFE5) : const Color(0xFFF3E2D7),
+                      child: Icon((p['status']=='open') ? Icons.account_balance_wallet_outlined : Icons.archive_outlined,
+                        color: (p['status']=='open') ? const Color(0xFF397653) : const Color(0xFFB56A45))),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text('تنخواه شماره ${_persianDigits(p['period_number'].toString())}',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+                    Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(color: p['status']=='open' ? const Color(0xFFE0EFE5) : const Color(0xFFF3E2D7),
+                        borderRadius: BorderRadius.circular(30)),
+                      child: Text(p['status']=='open' ? 'فعال' : 'بسته‌شده',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold,
+                          color: p['status']=='open' ? const Color(0xFF397653) : const Color(0xFF9A593B)))),
+                  ]),
+                  const SizedBox(height: 12),
+                  _summaryLine('شروع دوره', _date(p['opened_at'])),
+                  _summaryLine('پایان دوره', _date(p['closed_at'])),
+                  _summaryLine('هزینه‌شده', _formatRial((p['expense_total_rial'] as num).toInt())),
+                  _summaryLine('مانده پایان دوره', _formatRial((p['closing_balance_rial'] as num?)?.toInt() ??
+                    ((p['opening_balance_rial'] as num).toInt()+(p['movement_net_rial'] as num).toInt()))),
+                  const Align(alignment: Alignment.centerLeft,
+                    child: Icon(Icons.chevron_left, color: Color(0xFFB56A45))),
+                ])),
+            )),
+        ]);
+      }),
+  );
+}
+
+class PettyCashPeriodDetailPage extends StatefulWidget {
+  const PettyCashPeriodDetailPage({super.key, required this.periodId});
+  final int periodId;
+  @override
+  State<PettyCashPeriodDetailPage> createState() => _PettyCashPeriodDetailPageState();
+}
+
+class _PettyCashPeriodDetailPageState extends State<PettyCashPeriodDetailPage> {
+  late Future<Map<String, Object?>> _future;
+  @override
+  void initState() { super.initState(); _future = AppDatabase.instance.pettyCashPeriodDetails(widget.periodId); }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('جزئیات تنخواه')),
+    body: FutureBuilder<Map<String, Object?>>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return Center(child: Text('خطا: ${snapshot.error}'));
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        final p = snapshot.data!;
+        final expenses = (p['expenses'] as List).cast<Map<String,Object?>>();
+        final closed = p['status']=='closed';
+        return ListView(padding: const EdgeInsets.all(16), children: [
+          Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(children: [
+            Text('تنخواه شماره ${_persianDigits(p['period_number'].toString())}',
+              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: Color(0xFFB56A45))),
+            const SizedBox(height: 10),
+            _summaryLine('مانده انتقالی', _formatRial((p['carry_forward_rial'] as num?)?.toInt() ?? 0)),
+            _summaryLine('شارژ جدید', _formatRial((p['new_recharge_rial'] as num?)?.toInt() ?? 0)),
+            _summaryLine('جمع هزینه‌ها', _formatRial((p['expense_total_rial'] as num).toInt())),
+            _summaryLine('مانده فعلی/نهایی', _formatRial((p['closing_balance_rial'] as num?)?.toInt() ?? (p['current_balance_rial'] as num).toInt()), emphasize: true),
+            _summaryLine('وضعیت', closed ? 'بسته‌شده' : 'فعال'),
+          ]))),
+          const Padding(padding: EdgeInsets.symmetric(vertical: 12),
+            child: Text('ریز هزینه‌ها', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+          if (expenses.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(18), child: Text('برای این دوره هزینه‌ای ثبت نشده است.'))),
+          for (var i=0;i<expenses.length;i++)
+            Card(child: ListTile(
+              leading: CircleAvatar(backgroundColor: const Color(0xFFF3E2D7),
+                child: Text(_persianDigits((i+1).toString()), style: const TextStyle(color: Color(0xFF9A593B), fontWeight: FontWeight.bold))),
+              title: Text(expenses[i]['description']?.toString() ?? 'بدون شرح', maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text('${expenses[i]['category_name']}  •  ${_persianDigits(expenses[i]['expense_date'].toString().substring(0,10))}'),
+              trailing: Text('${_formatRial((expenses[i]['amount_rial'] as num).toInt())} ریال',
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+            )),
+        ]);
+      }),
+  );
+}
 
 class ExpenseCategoriesPage extends StatefulWidget {
   const ExpenseCategoriesPage({super.key});
