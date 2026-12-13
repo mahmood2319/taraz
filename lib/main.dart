@@ -346,9 +346,10 @@ class _ExpenseFormPageState extends State<ExpenseFormPage> {
     }
   }
   DateTime? _parseJalaliDate(String value) {
-    // Calendar selection is displayed with Persian digits; normalize before parsing.
+    // Accept Persian, Arabic-Indic, and Latin digits from the calendar field.
     final normalized = _toLatinDigits(value.trim());
-    final match = RegExp(r'^(\d{4})/(\d{1,2})/(\d{1,2})
+    final match = RegExp(r'^(\\d{4})/(\\d{1,2})/(\\d{1,2})$')
+        .firstMatch(normalized);
     if (match == null) return null;
     try {
       final y = int.parse(match.group(1)!);
@@ -358,7 +359,9 @@ class _ExpenseFormPageState extends State<ExpenseFormPage> {
       final check = Jalali.fromDateTime(converted);
       if (check.year != y || check.month != m || check.day != d) return null;
       return DateTime(converted.year, converted.month, converted.day);
-    } catch (_) { return null; }
+    } catch (_) {
+      return null;
+    }
   }
   Future<void> _pickDate() async {
     final initial = _parseJalaliDate(_dateController.text);
