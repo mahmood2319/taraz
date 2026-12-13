@@ -217,7 +217,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final carry = (previous['closing_balance_rial'] as num?)?.toInt() ?? 0;
     final configuredTarget = await db.settingAsInt('initial_fund_rial');
     final target = configuredTarget > 0 ? configuredTarget : 150000000;
-    final suggestedRecharge = (target - carry).clamp(0, target);
+    final suggestedRecharge = (target - carry).clamp(0, target).toInt();
     final rechargeController = TextEditingController(
       text: _formatGroupedAmount(suggestedRecharge.toString()));
     String? errorText;
