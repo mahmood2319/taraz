@@ -206,7 +206,22 @@ class AppDatabase {
     return db.transaction((txn) async {
       final active = await txn.query('petty_cash_periods', where: "status = 'open'", orderBy: 'id DESC', limit: 1);
       if (active.isEmpty) throw StateError('تنخواه فعالی برای ثبت هزینه وجود ندارد. ابتدا تنخواه جدید صادر کنید.');
-      final periodId = active.first['id'] as int;
+      final period = active.first;
+      final periodId = period['id'] as int;
+      // Validate against the real available cash in this period, inside the
+      // same transaction as the insert so an over-budget expense cannot slip in.
+      final movementRows = await txn.rawQuery(
+        'SELECT COALESCE(SUM(amount_rial * direction), 0) AS net FROM cash_movements WHERE period_id = ?',
+        [periodId],
+      );
+      final openingBalance = (period['opening_balance_rial'] as num).toInt();
+      final movementNet = (movementRows.first['net'] as num).toInt();
+      final availableBalance = openingBalance + movementNet;
+      if (amountRial > availableBalance) {
+        throw StateError(
+          'موجودی تنخواه کافی نیست. مانده قابل‌استفاده: $availableBalance ریال؛ مبلغ هزینه: $amountRial ریال.',
+        );
+      }
       final now = DateTime.now().toIso8601String();
       final countRows = await txn.rawQuery('SELECT COUNT(*) AS total FROM expenses');
       final nextNumber = (countRows.first['total'] as num).toInt() + 1;
