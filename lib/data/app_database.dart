@@ -63,7 +63,9 @@ class AppDatabase {
         await db.execute('''CREATE TABLE petty_cash_periods (
           id INTEGER PRIMARY KEY AUTOINCREMENT, period_number TEXT NOT NULL UNIQUE,
           opened_at TEXT NOT NULL, closed_at TEXT, opening_balance_rial INTEGER NOT NULL,
-          closing_balance_rial INTEGER, status TEXT NOT NULL CHECK (status IN ('open','closed')))''');
+          closing_balance_rial INTEGER, carry_forward_rial INTEGER NOT NULL DEFAULT 0,
+          new_recharge_rial INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL CHECK (status IN ('open','closed')))''');
         await db.execute('''CREATE TABLE settlements (
           id INTEGER PRIMARY KEY AUTOINCREMENT, period_id INTEGER NOT NULL,
           submitted_amount_rial INTEGER NOT NULL DEFAULT 0, approved_amount_rial INTEGER,
@@ -239,7 +241,7 @@ class AppDatabase {
       final now = DateTime.now().toIso8601String();
       final periodId = await txn.insert('petty_cash_periods', {
         'period_number': firstNumber.toString(), 'opened_at': now,
-        'opening_balance_rial': 0, 'carry_forward_rial': 0,
+        'opening_balance_rial': balance, 'carry_forward_rial': 0,
         'new_recharge_rial': balance, 'status': 'open',
       });
       await txn.update('cash_movements', {'period_id': periodId}, where: 'period_id IS NULL');
@@ -291,7 +293,7 @@ class AppDatabase {
       final number = int.tryParse(previous['period_number'] as String);
       if (number == null || number < 1 || number >= 2147483647) throw StateError('شماره تنخواه قبلی معتبر نیست.');
       final now = DateTime.now().toIso8601String();
-      final newId = await txn.insert('petty_cash_periods', {'period_number': (number+1).toString(), 'opened_at': now, 'opening_balance_rial': carry + newRechargeRial, 'carry_forward_rial': carry, 'new_recharge_rial': newRechargeRial, 'status': 'open'});
+      final newId = await txn.insert('petty_cash_periods', {'period_number': (number+1).toString(), 'opened_at': now, 'opening_balance_rial': carry, 'carry_forward_rial': carry, 'new_recharge_rial': newRechargeRial, 'status': 'open'});
       if (newRechargeRial > 0) await txn.insert('cash_movements', {'movement_type':'replenishment','amount_rial':newRechargeRial,'direction':1,'occurred_at':now,'period_id':newId,'description':'شارژ جدید تنخواه','created_at':now});
       return newId;
     });
