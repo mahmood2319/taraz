@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -431,6 +432,7 @@ class PeriodPrintPreviewPage extends StatefulWidget {
 
 class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
   PdfPageFormat _selectedFormat = PdfPageFormat.a4;
+  Uint8List? _signaturePng;
   static const _ink = PdfColor.fromInt(0xFF263B38);
   static const _copper = PdfColor.fromInt(0xFFB56A45);
   static const _pale = PdfColor.fromInt(0xFFF4EEE7);
@@ -552,7 +554,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
         pw.SizedBox(height: 28),
         pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceAround, children: [
           _signature(font, 'تأیید مدیر واحد'),
-          _signature(font, 'نام و امضای تنخواه‌دار'),
+          _signature(font, 'نام و امضای تنخواه‌دار', _signaturePng),
         ]),
       ],
     ));
@@ -570,13 +572,62 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
       child: pw.Text(value, textAlign: center ? pw.TextAlign.center : pw.TextAlign.right,
         style: pw.TextStyle(font: font, fontSize: 8)));
 
-  pw.Widget _signature(pw.Font font, String title) => pw.Container(
-    width: 150, height: 58, alignment: pw.Alignment.topCenter,
+  pw.Widget _signature(pw.Font font, String title, Uint8List? signature) => pw.Container(
+    width: 150, height: 76, alignment: pw.Alignment.topCenter,
     child: pw.Column(children: [
       pw.Text(title, style: pw.TextStyle(font: font, fontSize: 9)),
-      pw.SizedBox(height: 38),
+      pw.SizedBox(height: 3),
+      if (signature != null)
+        pw.SizedBox(height: 42, child: pw.Image(pw.MemoryImage(signature), fit: pw.BoxFit.contain))
+      else
+        pw.SizedBox(height: 42),
       pw.Container(height: .5, color: PdfColors.grey500),
     ]));
+
+  Future<void> _openSignaturePad() async {
+    var points = <Offset?>[];
+    final result = await showDialog<Uint8List>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(builder: (ctx, setPadState) => AlertDialog(
+        title: const Text('امضای تنخواه‌دار'),
+        content: SizedBox(
+          width: 340, height: 190,
+          child: Column(children: [
+            const Text('با انگشت داخل کادر امضا کنید.', style: TextStyle(fontSize: 12)),
+            const SizedBox(height: 8),
+            Expanded(child: Container(
+              decoration: BoxDecoration(color: Colors.white, border: Border.all(color: Colors.black26), borderRadius: BorderRadius.circular(10)),
+              child: ClipRRect(borderRadius: BorderRadius.circular(10),
+                child: GestureDetector(
+                  onPanStart: (d) => setPadState(() => points = [...points, d.localPosition]),
+                  onPanUpdate: (d) => setPadState(() => points = [...points, d.localPosition]),
+                  onPanEnd: (_) => setPadState(() => points = [...points, null]),
+                  child: CustomPaint(painter: _SignaturePainter(points), child: const SizedBox.expand()),
+                )),
+            )),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => setPadState(() => points = []), child: const Text('پاک کردن')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          FilledButton(onPressed: points.whereType<Offset>().length < 2 ? null : () async {
+            final recorder = ui.PictureRecorder();
+            const size = Size(900, 420);
+            final canvas = Canvas(recorder);
+            canvas.scale(size.width / 340, size.height / 150);
+            _SignaturePainter(points).paint(canvas, const Size(340, 150));
+            final picture = recorder.endRecording();
+            final image = await picture.toImage(size.width.toInt(), size.height.toInt());
+            final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+            image.dispose();
+            if (bytes != null && ctx.mounted) Navigator.pop(ctx, bytes.buffer.asUint8List());
+          }, child: const Text('ثبت امضا')),
+        ],
+      )),
+    );
+    if (result != null && mounted) setState(() => _signaturePng = result);
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -595,8 +646,21 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
             onSelectionChanged: (v) => setState(() => _selectedFormat = v.first),
           )),
         ])),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+        child: Row(children: [
+          Expanded(child: OutlinedButton.icon(
+            onPressed: _openSignaturePad,
+            icon: const Icon(Icons.draw_outlined),
+            label: Text(_signaturePng == null ? 'افزودن امضا با انگشت' : 'تغییر امضا'),
+          )),
+          if (_signaturePng != null) ...[
+            const SizedBox(width: 8),
+            IconButton(tooltip: 'حذف امضا', onPressed: () => setState(() => _signaturePng = null),
+              icon: const Icon(Icons.delete_outline)),
+          ],
+        ])),
       const Padding(padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        child: Text('پیش‌نمایش زیر همان خروجی‌ای است که چاپ یا به PDF تبدیل می‌شود.',
+        child: Text('از نوار پیش‌نمایش می‌توان PDF را به اشتراک گذاشت یا چاپ کرد.',
           style: TextStyle(fontSize: 12, color: Colors.black54))),
       Expanded(child: PdfPreview(
         key: ValueKey(_selectedFormat),
@@ -1305,4 +1369,21 @@ class _ActionTile extends StatelessWidget {
         const SizedBox(height: 4), Text(subtitle, style: const TextStyle(color: Colors.black54, fontSize: 11)),
       ])),
   ));
+}
+
+class _SignaturePainter extends CustomPainter {
+  final List<Offset?> points;
+  const _SignaturePainter(this.points);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = const Color(0xFF172B55)..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+    for (var i = 0; i < points.length - 1; i++) {
+      final a = points[i], b = points[i + 1];
+      if (a != null && b != null) canvas.drawLine(a, b, paint);
+    }
+  }
+  @override
+  bool shouldRepaint(covariant _SignaturePainter oldDelegate) => oldDelegate.points != points;
 }
