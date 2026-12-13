@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:pdf/pdf.dart' show PdfColors;
+import 'package:pdf/pdf.dart' show PdfColors, PdfPageFormat;
 import 'package:printing/printing.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shamsi_date/shamsi_date.dart';
@@ -317,43 +317,10 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Future<void> _printClosedPeriod(Map<String, Object?> report) async {
-    try {
-      final fontData = await rootBundle.load('fonts/Vazirmatn[wght].ttf');
-      final font = pw.Font.ttf(fontData);
-      final pdf = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: font));
-      final expenses = (report['expenses'] as List).cast<Map<String, Object?>>();
-      final number = _persianDigits(report['period_number'].toString());
-      final received = (report['new_recharge_rial'] as num?)?.toInt() ?? 0;
-      final carry = (report['carry_forward_rial'] as num?)?.toInt() ?? 0;
-      final expenseTotal = (report['expense_total_rial'] as num?)?.toInt() ?? 0;
-      final closing = (report['closing_balance_rial'] as num?)?.toInt() ??
-          (report['current_balance_rial'] as num?)?.toInt() ?? 0;
-      await Printing.layoutPdf(onLayout: (format) async {
-        pdf.addPage(pw.MultiPage(pageFormat: format, textDirection: pw.TextDirection.rtl,
-          build: (context) => [
-            pw.Header(level: 0, child: pw.Text('گزارش نهایی تنخواه شماره $number')),
-            pw.Text('مانده انتقالی: ${_formatRial(carry)} ریال'),
-            pw.Text('شارژ جدید: ${_formatRial(received)} ریال'),
-            pw.Text('جمع هزینه‌ها: ${_formatRial(expenseTotal)} ریال'),
-            pw.Text('مانده نهایی: ${_formatRial(closing)} ریال'),
-            pw.SizedBox(height: 18),
-            pw.Table(border: pw.TableBorder.all(color: PdfColors.grey400),
-              children: [
-                pw.TableRow(children: ['تاریخ','مرکز هزینه','شرح','مبلغ (ریال)'].map((v) =>
-                  pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(v, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)))).toList()),
-                ...expenses.map((e) => pw.TableRow(children: [
-                  pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(_formatJalaliDate(e['expense_date'] as String))),
-                  pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(e['category_name']?.toString() ?? '')),
-                  pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(e['description']?.toString() ?? '')),
-                  pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(_formatRial((e['amount_rial'] as num).toInt()))),
-                ])),
-              ]),
-          ]));
-        return pdf.save();
-      });
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ساخت پیش‌نمایش چاپ انجام نشد: $e')));
-    }
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => PeriodPrintPreviewPage(report: report),
+    ));
   }
 
   String _formatJalaliDate(String value) {
@@ -455,6 +422,201 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 }
+
+
+class PeriodPrintPreviewPage extends StatefulWidget {
+  final Map<String, Object?> report;
+  const PeriodPrintPreviewPage({super.key, required this.report});
+
+  @override
+  State<PeriodPrintPreviewPage> createState() => _PeriodPrintPreviewPageState();
+}
+
+class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
+  PdfPageFormat _selectedFormat = PdfPageFormat.a4;
+  static const _ink = PdfColor.fromInt(0xFF263B38);
+  static const _copper = PdfColor.fromInt(0xFFB56A45);
+  static const _pale = PdfColor.fromInt(0xFFF4EEE7);
+
+  String _rial(Object? value) {
+    final n = (value as num?)?.toInt() ?? 0;
+    final grouped = n.abs().toString().replaceAllMapped(
+      RegExp(r'\\B(?=(\\d{3})+(?!\\d))'), (m) => '٬');
+    return _persianDigits('${n < 0 ? '−' : ''}$grouped');
+  }
+
+  String _date(Object? value) {
+    if (value == null) return '—';
+    final d = Jalali.fromDateTime(DateTime.parse(value.toString()));
+    return _persianDigits('${d.year}/${d.month.toString().padLeft(2, '0')}/${d.day.toString().padLeft(2, '0')}');
+  }
+
+  Future<List<int>> _makePdf(PdfPageFormat format) async {
+    final fontData = await rootBundle.load('fonts/Vazirmatn[wght].ttf');
+    final font = pw.Font.ttf(fontData);
+    final pdf = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: font));
+    final report = widget.report;
+    final expenses = (report['expenses'] as List).cast<Map<String, Object?>>();
+    final number = _persianDigits(report['period_number'].toString());
+    final carry = (report['carry_forward_rial'] as num?)?.toInt() ?? 0;
+    final received = (report['new_recharge_rial'] as num?)?.toInt() ?? 0;
+    final total = (report['expense_total_rial'] as num?)?.toInt() ?? 0;
+    final closing = (report['closing_balance_rial'] as num?)?.toInt() ??
+        (report['current_balance_rial'] as num?)?.toInt() ?? 0;
+    final opening = (report['opening_balance_rial'] as num?)?.toInt() ?? carry;
+    pdf.addPage(pw.MultiPage(
+      pageFormat: format,
+      textDirection: pw.TextDirection.rtl,
+      margin: const pw.EdgeInsets.fromLTRB(30, 34, 30, 38),
+      header: (ctx) => pw.Container(
+        padding: const pw.EdgeInsets.only(bottom: 9),
+        decoration: const pw.BoxDecoration(
+          border: pw.Border(bottom: pw.BorderSide(color: _copper, width: 1.4))),
+        child: pw.Column(children: [
+          pw.Text('تنخواه نشر ماهی', style: pw.TextStyle(
+            font: font, fontSize: 20, fontWeight: pw.FontWeight.bold, color: _ink)),
+          pw.SizedBox(height: 3),
+          pw.Text('گزارش نهایی تنخواه', style: pw.TextStyle(
+            font: font, fontSize: 12, color: _copper)),
+        ])),
+      footer: (ctx) => pw.Container(
+        alignment: pw.Alignment.center,
+        padding: const pw.EdgeInsets.only(top: 8),
+        decoration: const pw.BoxDecoration(
+          border: pw.Border(top: pw.BorderSide(color: PdfColors.grey300))),
+        child: pw.Text('صفحه ${ctx.pageNumber} از ${ctx.pagesCount}',
+          style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.grey700))),
+      build: (ctx) => [
+        pw.SizedBox(height: 12),
+        pw.Container(
+          padding: const pw.EdgeInsets.all(10),
+          decoration: pw.BoxDecoration(
+            color: _pale, borderRadius: pw.BorderRadius.circular(7),
+            border: pw.Border.all(color: PdfColors.grey300)),
+          child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
+            pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+              pw.Text('کد تنخواه', style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.grey700)),
+              pw.Text(number, style: pw.TextStyle(font: font, fontSize: 12, fontWeight: pw.FontWeight.bold)),
+            ]),
+            pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+              pw.Text('تاریخ گزارش', style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.grey700)),
+              pw.Text(_date(DateTime.now().toIso8601String()), style: pw.TextStyle(font: font, fontSize: 10)),
+            ]),
+          ])),
+        pw.SizedBox(height: 10),
+        pw.Table(
+          border: pw.TableBorder.all(color: PdfColors.grey300, width: .6),
+          columnWidths: {
+            0: const pw.FlexColumnWidth(1.05), 1: const pw.FlexColumnWidth(1.1),
+            2: const pw.FlexColumnWidth(1.15), 3: const pw.FlexColumnWidth(1.15),
+          },
+          children: [
+            _summaryRow(font, 'مانده تنخواه قبل', _rial(carry), 'دریافتی این تنخواه', _rial(received)),
+            _summaryRow(font, 'موجودی این تنخواه', _rial(opening + received), 'جمع هزینه‌ها', _rial(total)),
+            _summaryRow(font, 'مانده صندوق', _rial(closing), 'تعداد اسناد', _persianDigits(expenses.length.toString())),
+          ]),
+        pw.SizedBox(height: 14),
+        pw.Text('ریز هزینه‌ها', style: pw.TextStyle(font: font, fontSize: 12, fontWeight: pw.FontWeight.bold, color: _ink)),
+        pw.SizedBox(height: 6),
+        pw.Table(
+          border: pw.TableBorder.all(color: PdfColors.grey300, width: .5),
+          columnWidths: {
+            0: const pw.FixedColumnWidth(27), 1: const pw.FlexColumnWidth(1.2),
+            2: const pw.FlexColumnWidth(2.4), 3: const pw.FlexColumnWidth(1.15),
+            4: const pw.FlexColumnWidth(1.35),
+          },
+          children: [
+            pw.TableRow(repeat: true, decoration: const pw.BoxDecoration(color: _ink),
+              children: ['ردیف','تاریخ','نوع هزینه','شرح','مبلغ (ریال)'].map((v) =>
+                pw.Padding(padding: const pw.EdgeInsets.all(6),
+                  child: pw.Text(v, textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.white, fontWeight: pw.FontWeight.bold)))).toList()),
+            ...expenses.asMap().entries.map((entry) {
+              final e = entry.value;
+              return pw.TableRow(children: [
+                _cell(font, _persianDigits((entry.key + 1).toString()), center: true),
+                _cell(font, _date(e['expense_date']), center: true),
+                _cell(font, e['category_name']?.toString() ?? ''),
+                _cell(font, e['description']?.toString() ?? ''),
+                _cell(font, _rial(e['amount_rial']), center: true),
+              ]);
+            }),
+          ]),
+        pw.SizedBox(height: 10),
+        pw.Container(
+          padding: const pw.EdgeInsets.all(10),
+          decoration: pw.BoxDecoration(color: _pale, borderRadius: pw.BorderRadius.circular(6)),
+          child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
+            pw.Text('جمع کل هزینه‌ها: ${_rial(total)} ریال',
+              style: pw.TextStyle(font: font, fontSize: 10, fontWeight: pw.FontWeight.bold)),
+            pw.Text('مانده نهایی: ${_rial(closing)} ریال',
+              style: pw.TextStyle(font: font, fontSize: 10, fontWeight: pw.FontWeight.bold, color: _ink)),
+          ])),
+        pw.SizedBox(height: 28),
+        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceAround, children: [
+          _signature(font, 'تأیید مدیر واحد'),
+          _signature(font, 'نام و امضای تنخواه‌دار'),
+        ]),
+      ],
+    ));
+    return pdf.save();
+  }
+
+  pw.TableRow _summaryRow(pw.Font font, String a, String b, String c, String d) =>
+    pw.TableRow(children: [
+      _cell(font, a, fill: _pale), _cell(font, b, center: true),
+      _cell(font, c, fill: _pale), _cell(font, d, center: true),
+    ]);
+
+  pw.Widget _cell(pw.Font font, String value, {bool center = false, PdfColor? fill}) =>
+    pw.Container(color: fill, padding: const pw.EdgeInsets.all(6),
+      child: pw.Text(value, textAlign: center ? pw.TextAlign.center : pw.TextAlign.right,
+        style: pw.TextStyle(font: font, fontSize: 8)));
+
+  pw.Widget _signature(pw.Font font, String title) => pw.Container(
+    width: 150, height: 58, alignment: pw.Alignment.topCenter,
+    child: pw.Column(children: [
+      pw.Text(title, style: pw.TextStyle(font: font, fontSize: 9)),
+      pw.SizedBox(height: 38),
+      pw.Container(height: .5, color: PdfColors.grey500),
+    ]));
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('پیش‌نمایش چاپ گزارش')),
+    body: Column(children: [
+      Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        child: Row(children: [
+          const Text('اندازه کاغذ: ', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(width: 10),
+          Expanded(child: SegmentedButton<PdfPageFormat>(
+            segments: const [
+              ButtonSegment(value: PdfPageFormat.a4, label: Text('A4')),
+              ButtonSegment(value: PdfPageFormat.a5, label: Text('A5')),
+            ],
+            selected: {_selectedFormat},
+            onSelectionChanged: (v) => setState(() => _selectedFormat = v.first),
+          )),
+        ])),
+      const Padding(padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: Text('پیش‌نمایش زیر همان خروجی‌ای است که چاپ یا به PDF تبدیل می‌شود.',
+          style: TextStyle(fontSize: 12, color: Colors.black54))),
+      Expanded(child: PdfPreview(
+        key: ValueKey(_selectedFormat),
+        build: (format) => _makePdf(_selectedFormat),
+        initialPageFormat: _selectedFormat,
+        pageFormats: {'A4': PdfPageFormat.a4, 'A5': PdfPageFormat.a5},
+        canChangePageFormat: false,
+        canChangeOrientation: false,
+        allowPrinting: true,
+        allowSharing: true,
+        pdfFileName: 'Taraz-Petty-Cash-${widget.report['period_number']}.pdf',
+        loadingWidget: const Center(child: CircularProgressIndicator()),
+      )),
+    ]),
+  );
+}
+pw.Widget _unusedPrintHelper() => pw.SizedBox();
 
 class ExpenseFormPage extends StatefulWidget {
   const ExpenseFormPage({super.key});
