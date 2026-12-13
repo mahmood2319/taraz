@@ -30,11 +30,26 @@ class AppDatabase {
           await db.execute('ALTER TABLE expenses ADD COLUMN period_id INTEGER REFERENCES petty_cash_periods(id)');
           await db.execute('ALTER TABLE petty_cash_periods ADD COLUMN carry_forward_rial INTEGER NOT NULL DEFAULT 0');
           await db.execute('ALTER TABLE petty_cash_periods ADD COLUMN new_recharge_rial INTEGER NOT NULL DEFAULT 0');
+          // Preserve legacy period boundaries. Opening funds are already represented
+          // by opening_balance_rial and must not be counted again as period movements.
           final periods = await db.query('petty_cash_periods', orderBy: 'id ASC');
-          if (periods.isNotEmpty) {
-            final firstId = periods.first['id'];
-            await db.update('cash_movements', {'period_id': firstId}, where: 'period_id IS NULL');
-            await db.update('expenses', {'period_id': firstId}, where: 'period_id IS NULL');
+          for (final period in periods) {
+            final periodId = period['id'] as int;
+            final openedAt = period['opened_at'] as String;
+            final closedAt = period['closed_at'] as String?;
+            final movementWhere = closedAt == null
+                ? 'period_id IS NULL AND movement_type != ? AND occurred_at >= ?'
+                : 'period_id IS NULL AND movement_type != ? AND occurred_at >= ? AND occurred_at <= ?';
+            final movementArgs = closedAt == null
+                ? ['opening_fund', openedAt] : ['opening_fund', openedAt, closedAt];
+            await db.update('cash_movements', {'period_id': periodId},
+                where: movementWhere, whereArgs: movementArgs);
+            final expenseWhere = closedAt == null
+                ? 'period_id IS NULL AND expense_date >= ?'
+                : 'period_id IS NULL AND expense_date >= ? AND expense_date <= ?';
+            final expenseArgs = closedAt == null ? [openedAt] : [openedAt, closedAt];
+            await db.update('expenses', {'period_id': periodId},
+                where: expenseWhere, whereArgs: expenseArgs);
           }
         }
       },
@@ -241,10 +256,13 @@ class AppDatabase {
       final now = DateTime.now().toIso8601String();
       final periodId = await txn.insert('petty_cash_periods', {
         'period_number': firstNumber.toString(), 'opened_at': now,
-        'opening_balance_rial': 0, 'carry_forward_rial': 0,
+        'opening_balance_rial': balance, 'carry_forward_rial': 0,
         'new_recharge_rial': balance, 'status': 'open',
       });
-      await txn.update('cash_movements', {'period_id': periodId}, where: 'period_id IS NULL');
+      // Opening fund is captured in opening_balance_rial, so only later movements
+      // belong to this period ledger; this prevents counting the initial fund twice.
+      await txn.update('cash_movements', {'period_id': periodId},
+          where: 'period_id IS NULL AND movement_type != ?', whereArgs: ['opening_fund']);
       await txn.update('expenses', {'period_id': periodId}, where: 'period_id IS NULL');
     });
   }
