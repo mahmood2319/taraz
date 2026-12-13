@@ -321,7 +321,7 @@ class _ExpenseFormPageState extends State<ExpenseFormPage> {
             content: SizedBox(
               width: 320,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Row(children: [
+                Row(children: const [
                   'ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'
                 ].map((day) => Expanded(
                   child: Center(child: Padding(
