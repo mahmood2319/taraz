@@ -553,7 +553,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
           ])),
         pw.SizedBox(height: 28),
         pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceAround, children: [
-          _signature(font, 'تأیید مدیر واحد'),
+          _signature(font, 'تأیید مدیر واحد', null),
           _signature(font, 'نام و امضای تنخواه‌دار', _signaturePng),
         ]),
       ],
