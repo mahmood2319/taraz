@@ -29,7 +29,7 @@ String _formatGroupedAmount(String value) {
   final digits = _digitsOnly(value);
   if (digits.isEmpty) return '';
   final grouped = digits.replaceAllMapped(
-      RegExp(r'\\B(?=(\\d{3})+(?!\\d))'), (match) => '٬');
+      RegExp(r'\B(?=(\d{3})+(?!\d))'), (match) => '٬');
   return _persianDigits(grouped);
 }
 
