@@ -232,6 +232,141 @@ class _ExpenseFormPageState extends State<ExpenseFormPage> {
       return DateTime(converted.year, converted.month, converted.day);
     } catch (_) { return null; }
   }
+  Future<void> _pickDate() async {
+    final initial = _parseJalaliDate(_dateController.text);
+    final today = Jalali.now();
+    final initialJalali = initial == null ? today : Jalali.fromDateTime(initial);
+    final picked = await showDialog<Jalali>(
+      context: context,
+      builder: (dialogContext) {
+        var shown = Jalali(initialJalali.year, initialJalali.month, 1);
+        Jalali selected = initialJalali;
+        return StatefulBuilder(builder: (context, setDialogState) {
+          final firstDay = DateTime(
+            Jalali(shown.year, shown.month, 1).toDateTime().year,
+            Jalali(shown.year, shown.month, 1).toDateTime().month,
+            Jalali(shown.year, shown.month, 1).toDateTime().day,
+          );
+          final offset = (firstDay.weekday + 1) % 7;
+          final monthLength = Jalali(shown.year, shown.month, 1).monthLength;
+          const monthNames = [
+            'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
+            'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'
+          ];
+          final cells = <Widget>[];
+          for (var i = 0; i < offset; i++) {
+            cells.add(const SizedBox.shrink());
+          }
+          for (var day = 1; day <= monthLength; day++) {
+            final date = Jalali(shown.year, shown.month, day);
+            final isSelected = date.year == selected.year &&
+                date.month == selected.month && date.day == selected.day;
+            final isToday = date.year == today.year &&
+                date.month == today.month && date.day == today.day;
+            cells.add(
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => setDialogState(() => selected = date),
+                child: Container(
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? const Color(0xFFB56A45)
+                        : isToday ? const Color(0xFFF3E2D7) : null,
+                    borderRadius: BorderRadius.circular(12),
+                    border: isToday && !isSelected
+                        ? Border.all(color: const Color(0xFFB56A45)) : null,
+                  ),
+                  child: Text(
+                    _persianDigits('$day'),
+                    style: TextStyle(
+                      color: isSelected ? Colors.white : const Color(0xFF263238),
+                      fontWeight: isSelected || isToday ? FontWeight.w800 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+          return AlertDialog(
+            titlePadding: const EdgeInsets.fromLTRB(12, 18, 12, 8),
+            contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            title: Row(children: [
+              IconButton(
+                tooltip: 'ماه قبل',
+                onPressed: () => setDialogState(() {
+                  final month = shown.month == 1 ? 12 : shown.month - 1;
+                  final year = shown.month == 1 ? shown.year - 1 : shown.year;
+                  shown = Jalali(year, month, 1);
+                }),
+                icon: const Icon(Icons.chevron_right),
+              ),
+              Expanded(
+                child: Text(
+                  '${monthNames[shown.month - 1]} ${_persianDigits('${shown.year}')}', 
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+              ),
+              IconButton(
+                tooltip: 'ماه بعد',
+                onPressed: () => setDialogState(() {
+                  final month = shown.month == 12 ? 1 : shown.month + 1;
+                  final year = shown.month == 12 ? shown.year + 1 : shown.year;
+                  shown = Jalali(year, month, 1);
+                }),
+                icon: const Icon(Icons.chevron_left),
+              ),
+            ]),
+            content: SizedBox(
+              width: 320,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Row(children: [
+                  'ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'
+                ].map((day) => Expanded(
+                  child: Center(child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text(day, style: TextStyle(
+                      fontWeight: FontWeight.w800, color: Colors.black54)),
+                  )),
+                )).toList()),
+                GridView.count(
+                  crossAxisCount: 7,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 4,
+                  crossAxisSpacing: 4,
+                  childAspectRatio: 1.15,
+                  children: cells,
+                ),
+              ]),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('انصراف'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, today),
+                child: const Text('امروز'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB56A45)),
+                onPressed: () => Navigator.pop(dialogContext, selected),
+                child: const Text('انتخاب تاریخ'),
+              ),
+            ],
+          );
+        });
+      },
+    );
+    if (picked != null && mounted) {
+      _dateController.text =
+          '${_persianDigits('${picked.year}')}/${_persianDigits(picked.month.toString().padLeft(2, '0'))}/${_persianDigits(picked.day.toString().padLeft(2, '0'))}';
+      setState(() {});
+    }
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate() || _categoryId == null) return;
     final rawAmount = _digitsOnly(_amountController.text);
@@ -283,11 +418,19 @@ class _ExpenseFormPageState extends State<ExpenseFormPage> {
               return parsed == null || parsed <= 0 ? 'مبلغ معتبر و بیشتر از صفر وارد کنید' : null;
             }),
           const SizedBox(height: 14),
-          TextFormField(controller: _dateController, keyboardType: TextInputType.datetime,
-            decoration: const InputDecoration(labelText: 'تاریخ هزینه (شمسی) *',
-              hintText: '۱۴۰۵/۰۹/۲۲', prefixIcon: Icon(Icons.calendar_month_outlined)),
+          TextFormField(
+            controller: _dateController,
+            readOnly: true,
+            onTap: _saving ? null : _pickDate,
+            decoration: const InputDecoration(
+              labelText: 'تاریخ هزینه (شمسی) *',
+              hintText: 'برای انتخاب تاریخ لمس کنید',
+              prefixIcon: Icon(Icons.calendar_month_outlined),
+              suffixIcon: Icon(Icons.arrow_drop_down),
+            ),
             validator: (value) => _parseJalaliDate(value ?? '') == null
-              ? 'تاریخ شمسی معتبر را به شکل ۱۴۰۵/۰۹/۲۲ وارد کنید' : null),
+                ? 'تاریخ هزینه را از تقویم انتخاب کنید' : null,
+          ),
           const SizedBox(height: 14),
           TextFormField(controller: _descriptionController,
             decoration: const InputDecoration(labelText: 'شرح هزینه *',
