@@ -1,7 +1,7 @@
 name: taraz
 description: Persian petty cash management app
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -23,3 +23,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: Vazirmatn
+      fonts:
+        - asset: fonts/Vazirmatn[wght].ttf
+          weight: 100
+          # Variable font provides weights 100–900.
