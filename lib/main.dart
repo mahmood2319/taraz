@@ -111,7 +111,10 @@ class _DashboardPageState extends State<DashboardPage> {
       db.cashBalanceRial(), db.expenseCategoryCount(),
       db.settingAsInt('period_close_threshold_rial'),
     ]);
-    return _DashboardData(balanceRial: values[0], categoryCount: values[1], thresholdRial: values[2]);
+    final active = await db.currentPettyCashPeriod();
+    final periodSummary = active == null ? null : await db.activePeriodSummary();
+    return _DashboardData(balanceRial: values[0], categoryCount: values[1],
+      thresholdRial: values[2], activePeriod: periodSummary);
   }
   Future<void> _openExpenseForm() async {
     final saved = await Navigator.of(context).push<bool>(
@@ -294,6 +297,24 @@ class _DashboardPageState extends State<DashboardPage> {
                 Text('حد بستن دوره: ${_formatRial(data.thresholdRial)} ریال',
                   style: const TextStyle(color: Colors.white70, fontSize: 12)),
               ])),
+            if (data.activePeriod != null) ...[
+              const SizedBox(height: 14),
+              Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    const Text('تنخواه فعال', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    const Chip(label: Text('فعال', style: TextStyle(color: Colors.green))),
+                  ]),
+                  Text(_persianDigits(data.activePeriod!['period_number'] as String),
+                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Color(0xFFB56A45))),
+                  const Divider(),
+                  _summaryLine('مانده انتقالی', _formatRial((data.activePeriod!['carry_forward_rial'] as num?)?.toInt() ?? 0)),
+                  _summaryLine('شارژ جدید / دریافتی', _formatRial((data.activePeriod!['new_recharge_rial'] as num?)?.toInt() ?? 0)),
+                  _summaryLine('هزینه‌شده در این تنخواه', _formatRial((data.activePeriod!['expense_total_rial'] as num?)?.toInt() ?? 0)),
+                  const Divider(),
+                  _summaryLine('مانده فعلی', _formatRial((data.activePeriod!['current_balance_rial'] as num?)?.toInt() ?? 0), emphasize: true),
+                ]))),
+            ],
             const SizedBox(height: 18),
             Row(children: [
               Expanded(child: _ActionTile(icon: Icons.add_circle_outline, title: 'ثبت هزینه',
@@ -742,9 +763,19 @@ class _ExpenseCategoriesPageState extends State<ExpenseCategoriesPage> {
 }
 
 class _DashboardData {
-  const _DashboardData({required this.balanceRial, required this.categoryCount, required this.thresholdRial});
+  const _DashboardData({required this.balanceRial, required this.categoryCount, required this.thresholdRial, this.activePeriod});
   final int balanceRial, categoryCount, thresholdRial;
+  final Map<String, Object?>? activePeriod;
 }
+
+Widget _summaryLine(String label, String value, {bool emphasize = false}) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 5),
+  child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+    Text(label, style: TextStyle(fontWeight: emphasize ? FontWeight.w800 : FontWeight.normal)),
+    Text('$value ریال', style: TextStyle(fontWeight: FontWeight.w800,
+      color: emphasize ? Colors.green.shade700 : const Color(0xFF34464A))),
+  ]),
+);
 class _ActionTile extends StatelessWidget {
   const _ActionTile({required this.icon, required this.title, required this.subtitle, required this.onTap});
   final IconData icon; final String title, subtitle; final VoidCallback onTap;
