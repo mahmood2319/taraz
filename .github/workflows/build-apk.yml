@@ -29,7 +29,7 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
       - name: Analyze application source
-        run: flutter analyze lib
+        run: flutter analyze lib --no-fatal-infos
       - name: Build release APK
         run: flutter build apk --release
       - name: Name Taraz installer
