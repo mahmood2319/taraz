@@ -61,7 +61,9 @@ class _AmountInputFormatter extends TextInputFormatter {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await AppDatabase.instance.database;
+  // Start the UI before opening SQLite. If a database migration fails,
+  // DashboardPage's FutureBuilder can show the actual error instead of
+  // leaving the user on a blank launch screen. Existing database is untouched.
   runApp(const TarazApp());
 }
 
