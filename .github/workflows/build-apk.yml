@@ -26,17 +26,34 @@ jobs:
           cache: true
       - name: Generate Android platform files
         run: flutter create --project-name taraz --platforms=android .
+      - name: Download Persian Vazirmatn font
+        run: |
+          mkdir -p fonts
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/vazirmatn/Vazirmatn%5Bwght%5D.ttf" \
+            --output "fonts/Vazirmatn[wght].ttf"
+          test -s "fonts/Vazirmatn[wght].ttf"
       - name: Install dependencies
         run: flutter pub get
       - name: Analyze application source
         run: flutter analyze lib --no-fatal-infos
-      - name: Build release APK
-        run: flutter build apk --release
-      - name: Name Taraz installer
-        run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/TARAZ-Android-v1.0.0.apk
-      - name: Upload APK artifact
+      - name: Build universal release APK
+        run: |
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk TARAZ-Android-v1.0.1-universal.apk
+      - name: Build split APKs
+        run: flutter build apk --release --split-per-abi
+      - name: Prepare arm64 installer
+        run: cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk TARAZ-Android-v1.0.1-arm64.apk
+      - name: Upload universal installer
         uses: actions/upload-artifact@v4
         with:
-          name: TARAZ-Android-v1.0.0
-          path: build/app/outputs/flutter-apk/TARAZ-Android-v1.0.0.apk
+          name: TARAZ-Android-v1.0.1-universal
+          path: TARAZ-Android-v1.0.1-universal.apk
+          if-no-files-found: error
+      - name: Upload compact arm64 installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: TARAZ-Android-v1.0.1-arm64
+          path: TARAZ-Android-v1.0.1-arm64.apk
           if-no-files-found: error
