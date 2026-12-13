@@ -38,15 +38,15 @@ class AppDatabase {
             final openedAt = period['opened_at'] as String;
             final closedAt = period['closed_at'] as String?;
             final movementWhere = closedAt == null
-                ? 'period_id IS NULL AND movement_type != ? AND occurred_at >= ?'
-                : 'period_id IS NULL AND movement_type != ? AND occurred_at >= ? AND occurred_at <= ?';
+                ? 'period_id IS NULL AND movement_type != ? AND substr(occurred_at,1,10) >= substr(?,1,10)'
+                : 'period_id IS NULL AND movement_type != ? AND substr(occurred_at,1,10) >= substr(?,1,10) AND substr(occurred_at,1,10) <= substr(?,1,10)';
             final movementArgs = closedAt == null
                 ? ['opening_fund', openedAt] : ['opening_fund', openedAt, closedAt];
             await db.update('cash_movements', {'period_id': periodId},
                 where: movementWhere, whereArgs: movementArgs);
             final expenseWhere = closedAt == null
-                ? 'period_id IS NULL AND expense_date >= ?'
-                : 'period_id IS NULL AND expense_date >= ? AND expense_date <= ?';
+                ? 'period_id IS NULL AND substr(expense_date,1,10) >= substr(?,1,10)'
+                : 'period_id IS NULL AND substr(expense_date,1,10) >= substr(?,1,10) AND substr(expense_date,1,10) <= substr(?,1,10)';
             final expenseArgs = closedAt == null ? [openedAt] : [openedAt, closedAt];
             await db.update('expenses', {'period_id': periodId},
                 where: expenseWhere, whereArgs: expenseArgs);
