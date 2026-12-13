@@ -277,6 +277,20 @@ class AppDatabase {
     if (rows.isEmpty) throw StateError('تنخواه فعالی وجود ندارد.');
     final row = Map<String, Object?>.from(rows.first);
     row['current_balance_rial'] = (row['opening_balance_rial'] as num).toInt() + (row['movement_net_rial'] as num).toInt();
+    final previous = await db.rawQuery("""
+      SELECT p.period_number, p.closing_balance_rial,
+        COALESCE((SELECT SUM(e.amount_rial) FROM expenses e WHERE e.period_id=p.id),0) AS previous_expense_total_rial
+      FROM petty_cash_periods p WHERE p.status='closed' ORDER BY p.id DESC LIMIT 1
+    """);
+    if (previous.isNotEmpty) {
+      row['previous_period_number'] = previous.first['period_number'];
+      row['previous_closing_balance_rial'] = previous.first['closing_balance_rial'];
+      row['previous_expense_total_rial'] = previous.first['previous_expense_total_rial'];
+    } else {
+      row['previous_period_number'] = null;
+      row['previous_closing_balance_rial'] = null;
+      row['previous_expense_total_rial'] = 0;
+    }
     return row;
   }
 
