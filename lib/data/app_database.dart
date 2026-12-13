@@ -5,7 +5,7 @@ class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
   static const _databaseName = 'taraz.db';
-  static const _databaseVersion = 2;
+  static const _databaseVersion = 3;
 
   static const categories = <String>[
     'اینترنت','بسته بندی - خرید پاکت و اقلام بسته بندی','پذیرایی',
@@ -52,6 +52,13 @@ class AppDatabase {
                 where: expenseWhere, whereArgs: expenseArgs);
           }
         }
+        if (oldVersion < 3) {
+          await db.execute('ALTER TABLE expenses ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0');
+          await db.execute('''CREATE TABLE expense_audit_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, expense_id INTEGER NOT NULL, period_id INTEGER NOT NULL,
+            action TEXT NOT NULL, old_amount_rial INTEGER, new_amount_rial INTEGER,
+            old_description TEXT, new_description TEXT, reason TEXT, created_at TEXT NOT NULL)''');
+        }
       },
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
@@ -74,7 +81,12 @@ class AppDatabase {
           expense_date TEXT NOT NULL, description TEXT NOT NULL, payee TEXT,
           invoice_number TEXT, movement_id INTEGER NOT NULL UNIQUE, created_at TEXT NOT NULL,
           updated_at TEXT, period_id INTEGER REFERENCES petty_cash_periods(id), FOREIGN KEY(category_id) REFERENCES expense_categories(id),
+          is_deleted INTEGER NOT NULL DEFAULT 0 CHECK (is_deleted IN (0, 1)),
           FOREIGN KEY(movement_id) REFERENCES cash_movements(id))''');
+        await db.execute('''CREATE TABLE expense_audit_log (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, expense_id INTEGER NOT NULL, period_id INTEGER NOT NULL,
+          action TEXT NOT NULL, old_amount_rial INTEGER, new_amount_rial INTEGER,
+          old_description TEXT, new_description TEXT, reason TEXT, created_at TEXT NOT NULL)''');
         await db.execute('''CREATE TABLE petty_cash_periods (
           id INTEGER PRIMARY KEY AUTOINCREMENT, period_number TEXT NOT NULL UNIQUE,
           opened_at TEXT NOT NULL, closed_at TEXT, opening_balance_rial INTEGER NOT NULL,
@@ -241,11 +253,122 @@ class AppDatabase {
     });
   }
 
+
+  Future<void> updateActiveExpense({
+    required int expenseId, required int categoryId, required int amountRial,
+    required DateTime expenseDate, required String description,
+    String? payee, String? invoiceNumber, required String reason,
+  }) async {
+    if (amountRial <= 0) throw ArgumentError('مبلغ باید بیشتر از صفر باشد.');
+    if (reason.trim().isEmpty) throw ArgumentError('دلیل اصلاح را وارد کنید.');
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query('expenses', where: 'id=? AND is_deleted=0', whereArgs: [expenseId], limit: 1);
+      if (rows.isEmpty) throw StateError('سند هزینه پیدا نشد یا حذف شده است.');
+      final old = rows.first;
+      final periodId = (old['period_id'] as num).toInt();
+      final periods = await txn.query('petty_cash_periods', where: 'id=?', whereArgs: [periodId], limit: 1);
+      if (periods.isEmpty || periods.first['status'] != 'open') {
+        throw StateError('اصلاح مستقیم فقط برای تنخواه فعال مجاز است؛ برای دوره بسته از سند اصلاحی استفاده کنید.');
+      }
+      final movementRows = await txn.rawQuery('SELECT COALESCE(SUM(amount_rial*direction),0) AS net FROM cash_movements WHERE period_id=?', [periodId]);
+      final current = (periods.first['opening_balance_rial'] as num).toInt() + (movementRows.first['net'] as num).toInt();
+      final oldAmount = (old['amount_rial'] as num).toInt();
+      if (amountRial > current + oldAmount) throw StateError('موجودی برای مبلغ اصلاح‌شده کافی نیست.');
+      final now = DateTime.now().toIso8601String();
+      await txn.update('expenses', {
+        'category_id': categoryId, 'amount_rial': amountRial,
+        'expense_date': expenseDate.toIso8601String(), 'description': description.trim(),
+        'payee': _nullableText(payee), 'invoice_number': _nullableText(invoiceNumber), 'updated_at': now,
+      }, where: 'id=?', whereArgs: [expenseId]);
+      await txn.update('cash_movements', {
+        'amount_rial': amountRial, 'occurred_at': expenseDate.toIso8601String(), 'description': description.trim(),
+      }, where: 'id=?', whereArgs: [old['movement_id']]);
+      await txn.insert('expense_audit_log', {
+        'expense_id': expenseId, 'period_id': periodId, 'action': 'edited',
+        'old_amount_rial': oldAmount, 'new_amount_rial': amountRial,
+        'old_description': old['description'], 'new_description': description.trim(),
+        'reason': reason.trim(), 'created_at': now,
+      });
+    });
+  }
+
+  Future<void> deleteActiveExpense({required int expenseId, required String reason}) async {
+    if (reason.trim().isEmpty) throw ArgumentError('دلیل حذف را وارد کنید.');
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query('expenses', where: 'id=? AND is_deleted=0', whereArgs: [expenseId], limit: 1);
+      if (rows.isEmpty) throw StateError('سند هزینه پیدا نشد یا قبلاً حذف شده است.');
+      final old = rows.first;
+      final periodId = (old['period_id'] as num).toInt();
+      final periods = await txn.query('petty_cash_periods', where: 'id=?', whereArgs: [periodId], limit: 1);
+      if (periods.isEmpty || periods.first['status'] != 'open') {
+        throw StateError('حذف مستقیم فقط برای تنخواه فعال مجاز است؛ برای دوره بسته از سند اصلاحی استفاده کنید.');
+      }
+      final amount = (old['amount_rial'] as num).toInt();
+      final now = DateTime.now().toIso8601String();
+      await txn.insert('cash_movements', {
+        'movement_type': 'adjustment', 'amount_rial': amount, 'direction': 1,
+        'occurred_at': now, 'period_id': periodId, 'reference_type': 'expense_void',
+        'reference_id': expenseId, 'description': 'برگشت سند حذف‌شده: ${old['document_number']}', 'created_at': now,
+      });
+      await txn.update('expenses', {'is_deleted': 1, 'updated_at': now}, where: 'id=?', whereArgs: [expenseId]);
+      await txn.insert('expense_audit_log', {
+        'expense_id': expenseId, 'period_id': periodId, 'action': 'deleted',
+        'old_amount_rial': amount, 'new_amount_rial': 0, 'old_description': old['description'],
+        'new_description': null, 'reason': reason.trim(), 'created_at': now,
+      });
+    });
+  }
+
+  Future<void> correctClosedPeriodExpense({
+    required int expenseId, required int correctedAmountRial, required String reason,
+  }) async {
+    if (correctedAmountRial <= 0) throw ArgumentError('مبلغ اصلاح‌شده باید بیشتر از صفر باشد.');
+    if (reason.trim().isEmpty) throw ArgumentError('دلیل سند اصلاحی را وارد کنید.');
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query('expenses', where: 'id=? AND is_deleted=0', whereArgs: [expenseId], limit: 1);
+      if (rows.isEmpty) throw StateError('سند هزینه پیدا نشد.');
+      final old = rows.first;
+      final sourceId = (old['period_id'] as num).toInt();
+      final source = await txn.query('petty_cash_periods', where: 'id=?', whereArgs: [sourceId], limit: 1);
+      if (source.isEmpty || source.first['status'] != 'closed') throw StateError('این سند متعلق به تنخواه بسته‌شده نیست.');
+      final activeRows = await txn.query('petty_cash_periods', where: "status='open'", orderBy: 'id DESC', limit: 1);
+      if (activeRows.isEmpty) throw StateError('برای اثر مالی سند اصلاحی ابتدا تنخواه فعال صادر کنید.');
+      final active = activeRows.first;
+      final activeId = (active['id'] as num).toInt();
+      final oldAmount = (old['amount_rial'] as num).toInt();
+      final delta = correctedAmountRial - oldAmount;
+      final now = DateTime.now().toIso8601String();
+      if (delta > 0) {
+        final netRows = await txn.rawQuery('SELECT COALESCE(SUM(amount_rial*direction),0) AS net FROM cash_movements WHERE period_id=?', [activeId]);
+        final balance = (active['opening_balance_rial'] as num).toInt() + (netRows.first['net'] as num).toInt();
+        if (delta > balance) throw StateError('موجودی تنخواه فعال برای این اصلاح کافی نیست.');
+      }
+      if (delta != 0) {
+        await txn.insert('cash_movements', {
+          'movement_type': 'adjustment', 'amount_rial': delta.abs(), 'direction': delta > 0 ? -1 : 1,
+          'occurred_at': now, 'period_id': activeId, 'reference_type': 'closed_expense_correction',
+          'reference_id': expenseId,
+          'description': 'اصلاح سند ${old['document_number']} از تنخواه شماره ${source.first['period_number']}',
+          'created_at': now,
+        });
+      }
+      await txn.insert('expense_audit_log', {
+        'expense_id': expenseId, 'period_id': sourceId, 'action': 'closed_period_correction',
+        'old_amount_rial': oldAmount, 'new_amount_rial': correctedAmountRial,
+        'old_description': old['description'], 'new_description': old['description'],
+        'reason': reason.trim(), 'created_at': now,
+      });
+    });
+  }
+
   Future<List<Map<String, Object?>>> pettyCashPeriodHistory() async {
     final db = await database;
     return db.rawQuery("""
       SELECT p.*,
-        COALESCE((SELECT SUM(e.amount_rial) FROM expenses e WHERE e.period_id=p.id),0) AS expense_total_rial,
+        COALESCE((SELECT SUM(e.amount_rial) FROM expenses e WHERE e.period_id=p.id AND e.is_deleted=0),0) AS expense_total_rial,
         COALESCE((SELECT SUM(m.amount_rial*m.direction) FROM cash_movements m WHERE m.period_id=p.id),0) AS movement_net_rial
       FROM petty_cash_periods p ORDER BY p.id DESC
     """);
@@ -259,7 +382,7 @@ class AppDatabase {
     final expenses = await db.rawQuery("""
       SELECT e.*, c.name AS category_name FROM expenses e
       JOIN expense_categories c ON c.id=e.category_id
-      WHERE e.period_id=? ORDER BY e.expense_date, e.id
+      WHERE e.period_id=? AND e.is_deleted=0 ORDER BY e.expense_date, e.id
     """, [periodId]);
     final totals = await db.rawQuery("""
       SELECT COALESCE(SUM(amount_rial*direction),0) AS net
@@ -324,7 +447,7 @@ class AppDatabase {
     row['current_balance_rial'] = (row['opening_balance_rial'] as num).toInt() + (row['movement_net_rial'] as num).toInt();
     final previous = await db.rawQuery("""
       SELECT p.period_number, p.closing_balance_rial,
-        COALESCE((SELECT SUM(e.amount_rial) FROM expenses e WHERE e.period_id=p.id),0) AS previous_expense_total_rial
+        COALESCE((SELECT SUM(e.amount_rial) FROM expenses e WHERE e.period_id=p.id AND e.is_deleted=0),0) AS previous_expense_total_rial
       FROM petty_cash_periods p WHERE p.status='closed' ORDER BY p.id DESC LIMIT 1
     """);
     if (previous.isNotEmpty) {
