@@ -5,7 +5,7 @@ class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
   static const _databaseName = 'taraz.db';
-  static const _databaseVersion = 1;
+  static const _databaseVersion = 2;
 
   static const categories = <String>[
     'اینترنت','بسته بندی - خرید پاکت و اقلام بسته بندی','پذیرایی',
@@ -24,6 +24,20 @@ class AppDatabase {
     return openDatabase(
       p.join(dbPath, _databaseName),
       version: _databaseVersion,
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE cash_movements ADD COLUMN period_id INTEGER REFERENCES petty_cash_periods(id)');
+          await db.execute('ALTER TABLE expenses ADD COLUMN period_id INTEGER REFERENCES petty_cash_periods(id)');
+          await db.execute('ALTER TABLE petty_cash_periods ADD COLUMN carry_forward_rial INTEGER NOT NULL DEFAULT 0');
+          await db.execute('ALTER TABLE petty_cash_periods ADD COLUMN new_recharge_rial INTEGER NOT NULL DEFAULT 0');
+          final periods = await db.query('petty_cash_periods', orderBy: 'id ASC');
+          if (periods.isNotEmpty) {
+            final firstId = periods.first['id'];
+            await db.update('cash_movements', {'period_id': firstId}, where: 'period_id IS NULL');
+            await db.update('expenses', {'period_id': firstId}, where: 'period_id IS NULL');
+          }
+        }
+      },
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
         await db.execute('''CREATE TABLE expense_categories (
@@ -37,13 +51,14 @@ class AppDatabase {
           amount_rial INTEGER NOT NULL CHECK (amount_rial > 0),
           direction INTEGER NOT NULL CHECK (direction IN (-1, 1)),
           occurred_at TEXT NOT NULL, reference_type TEXT, reference_id INTEGER,
-          description TEXT, created_at TEXT NOT NULL)''');
+          description TEXT, created_at TEXT NOT NULL,
+          period_id INTEGER REFERENCES petty_cash_periods(id))''');
         await db.execute('''CREATE TABLE expenses (
           id INTEGER PRIMARY KEY AUTOINCREMENT, document_number TEXT NOT NULL UNIQUE,
           category_id INTEGER NOT NULL, amount_rial INTEGER NOT NULL CHECK (amount_rial > 0),
           expense_date TEXT NOT NULL, description TEXT NOT NULL, payee TEXT,
           invoice_number TEXT, movement_id INTEGER NOT NULL UNIQUE, created_at TEXT NOT NULL,
-          updated_at TEXT, FOREIGN KEY(category_id) REFERENCES expense_categories(id),
+          updated_at TEXT, period_id INTEGER REFERENCES petty_cash_periods(id), FOREIGN KEY(category_id) REFERENCES expense_categories(id),
           FOREIGN KEY(movement_id) REFERENCES cash_movements(id))''');
         await db.execute('''CREATE TABLE petty_cash_periods (
           id INTEGER PRIMARY KEY AUTOINCREMENT, period_number TEXT NOT NULL UNIQUE,
@@ -172,13 +187,16 @@ class AppDatabase {
     if (amountRial <= 0) throw ArgumentError('مبلغ باید بیشتر از صفر باشد.');
     final db = await database;
     return db.transaction((txn) async {
+      final active = await txn.query('petty_cash_periods', where: "status = 'open'", orderBy: 'id DESC', limit: 1);
+      if (active.isEmpty) throw StateError('تنخواه فعالی برای ثبت هزینه وجود ندارد. ابتدا تنخواه جدید صادر کنید.');
+      final periodId = active.first['id'] as int;
       final now = DateTime.now().toIso8601String();
       final countRows = await txn.rawQuery('SELECT COUNT(*) AS total FROM expenses');
       final nextNumber = (countRows.first['total'] as num).toInt() + 1;
       final documentNumber = 'H-${nextNumber.toString().padLeft(6, '0')}';
       final movementId = await txn.insert('cash_movements', {
         'movement_type': 'expense', 'amount_rial': amountRial, 'direction': -1,
-        'occurred_at': expenseDate.toIso8601String(), 'reference_type': 'expense',
+        'occurred_at': expenseDate.toIso8601String(), 'period_id': periodId, 'reference_type': 'expense',
         'description': description.trim(), 'created_at': now,
       });
       return txn.insert('expenses', {
@@ -186,7 +204,7 @@ class AppDatabase {
         'amount_rial': amountRial, 'expense_date': expenseDate.toIso8601String(),
         'description': description.trim(), 'payee': _nullableText(payee),
         'invoice_number': _nullableText(invoiceNumber), 'movement_id': movementId,
-        'created_at': now,
+        'period_id': periodId, 'created_at': now,
       });
     });
   }
@@ -219,46 +237,65 @@ class AppDatabase {
           'SELECT COALESCE(SUM(amount_rial * direction), 0) AS balance FROM cash_movements');
       final balance = (balanceRows.first['balance'] as num).toInt();
       final now = DateTime.now().toIso8601String();
-      await txn.insert('petty_cash_periods', {
-        'period_number': firstNumber.toString(),
-        'opened_at': now,
-        'opening_balance_rial': balance,
-        'status': 'open',
+      final periodId = await txn.insert('petty_cash_periods', {
+        'period_number': firstNumber.toString(), 'opened_at': now,
+        'opening_balance_rial': 0, 'carry_forward_rial': 0,
+        'new_recharge_rial': balance, 'status': 'open',
       });
+      await txn.update('cash_movements', {'period_id': periodId}, where: 'period_id IS NULL');
+      await txn.update('expenses', {'period_id': periodId}, where: 'period_id IS NULL');
     });
   }
 
-  Future<int> startNextPettyCashPeriod() async {
+  Future<Map<String, Object?>> activePeriodSummary() async {
+    final db = await database;
+    final rows = await db.rawQuery("""
+      SELECT p.*, COALESCE((SELECT SUM(amount_rial) FROM expenses e WHERE e.period_id=p.id),0) AS expense_total_rial,
+      COALESCE((SELECT SUM(amount_rial * direction) FROM cash_movements m WHERE m.period_id=p.id AND m.movement_type!='opening_fund'),0) AS movement_net_rial
+      FROM petty_cash_periods p WHERE p.status='open' ORDER BY p.id DESC LIMIT 1
+    """);
+    if (rows.isEmpty) throw StateError('تنخواه فعالی وجود ندارد.');
+    final row = Map<String, Object?>.from(rows.first);
+    row['current_balance_rial'] = (row['opening_balance_rial'] as num).toInt() + (row['movement_net_rial'] as num).toInt();
+    return row;
+  }
+
+  Future<Map<String, Object?>> periodClosePreview() async {
+    final summary = await activePeriodSummary();
+    final db = await database;
+    final expenses = await db.rawQuery("""SELECT e.*, c.name AS category_name FROM expenses e JOIN expense_categories c ON c.id=e.category_id WHERE e.period_id=? ORDER BY e.expense_date, e.id""", [summary['id']]);
+    summary['expenses'] = expenses;
+    return summary;
+  }
+
+  Future<void> closeCurrentPettyCashPeriod() async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query('petty_cash_periods', where: "status='open'", orderBy: 'id DESC', limit: 1);
+      if (rows.isEmpty) throw StateError('تنخواه فعالی برای بستن وجود ندارد.');
+      final period = rows.first; final id = period['id'] as int;
+      final net = await txn.rawQuery("SELECT COALESCE(SUM(amount_rial * direction),0) AS n FROM cash_movements WHERE period_id=? AND movement_type!='opening_fund'", [id]);
+      final closing = (period['opening_balance_rial'] as num).toInt() + (net.first['n'] as num).toInt();
+      await txn.update('petty_cash_periods', {'closed_at': DateTime.now().toIso8601String(), 'closing_balance_rial': closing, 'status': 'closed'}, where: 'id=?', whereArgs: [id]);
+    });
+  }
+
+  Future<int> startNextPettyCashPeriod({required int newRechargeRial}) async {
+    if (newRechargeRial < 0) throw ArgumentError('مبلغ شارژ نمی‌تواند منفی باشد.');
     final db = await database;
     return db.transaction((txn) async {
-      final rows = await txn.query('petty_cash_periods',
-          where: "status = 'open'", orderBy: 'id DESC', limit: 1);
-      if (rows.isEmpty) {
-        throw StateError('ابتدا شماره اولین تنخواه را ثبت کنید.');
-      }
-      final current = rows.first;
-      final currentNumber = int.tryParse(current['period_number'] as String);
-      if (currentNumber == null || currentNumber < 1 || currentNumber >= 2147483647) {
-        throw StateError('شماره تنخواه فعلی معتبر نیست.');
-      }
-      final balanceRows = await txn.rawQuery(
-          'SELECT COALESCE(SUM(amount_rial * direction), 0) AS balance FROM cash_movements');
-      final balance = (balanceRows.first['balance'] as num).toInt();
+      final rows = await txn.query('petty_cash_periods', where: "status='closed'", orderBy: 'id DESC', limit: 1);
+      if (rows.isEmpty) throw StateError('ابتدا تنخواه قبلی را ببندید.');
+      final previous = rows.first;
+      final carry = (previous['closing_balance_rial'] as num?)?.toInt() ?? 0;
+      final number = int.tryParse(previous['period_number'] as String);
+      if (number == null || number < 1 || number >= 2147483647) throw StateError('شماره تنخواه قبلی معتبر نیست.');
       final now = DateTime.now().toIso8601String();
-      await txn.update('petty_cash_periods', {
-        'closed_at': now,
-        'closing_balance_rial': balance,
-        'status': 'closed',
-      }, where: 'id = ?', whereArgs: [current['id']]);
-      return txn.insert('petty_cash_periods', {
-        'period_number': (currentNumber + 1).toString(),
-        'opened_at': now,
-        'opening_balance_rial': balance,
-        'status': 'open',
-      });
+      final newId = await txn.insert('petty_cash_periods', {'period_number': (number+1).toString(), 'opened_at': now, 'opening_balance_rial': carry + newRechargeRial, 'carry_forward_rial': carry, 'new_recharge_rial': newRechargeRial, 'status': 'open'});
+      if (newRechargeRial > 0) await txn.insert('cash_movements', {'movement_type':'replenishment','amount_rial':newRechargeRial,'direction':1,'occurred_at':now,'period_id':newId,'description':'شارژ جدید تنخواه','created_at':now});
+      return newId;
     });
   }
-
   String? _nullableText(String? value) {
     final trimmed = value?.trim();
     return trimmed == null || trimmed.isEmpty ? null : trimmed;
