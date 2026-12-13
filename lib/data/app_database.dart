@@ -226,6 +226,36 @@ class AppDatabase {
     });
   }
 
+  Future<List<Map<String, Object?>>> pettyCashPeriodHistory() async {
+    final db = await database;
+    return db.rawQuery("""
+      SELECT p.*,
+        COALESCE((SELECT SUM(e.amount_rial) FROM expenses e WHERE e.period_id=p.id),0) AS expense_total_rial,
+        COALESCE((SELECT SUM(m.amount_rial*m.direction) FROM cash_movements m WHERE m.period_id=p.id),0) AS movement_net_rial
+      FROM petty_cash_periods p ORDER BY p.id DESC
+    """);
+  }
+
+  Future<Map<String, Object?>> pettyCashPeriodDetails(int periodId) async {
+    final db = await database;
+    final periods = await db.query('petty_cash_periods', where: 'id=?', whereArgs: [periodId], limit: 1);
+    if (periods.isEmpty) throw StateError('تنخواه موردنظر پیدا نشد.');
+    final result = Map<String, Object?>.from(periods.first);
+    final expenses = await db.rawQuery("""
+      SELECT e.*, c.name AS category_name FROM expenses e
+      JOIN expense_categories c ON c.id=e.category_id
+      WHERE e.period_id=? ORDER BY e.expense_date, e.id
+    """, [periodId]);
+    final totals = await db.rawQuery("""
+      SELECT COALESCE(SUM(amount_rial*direction),0) AS net
+      FROM cash_movements WHERE period_id=?
+    """, [periodId]);
+    result['expenses'] = expenses;
+    result['expense_total_rial'] = expenses.fold<int>(0, (sum, e) => sum + (e['amount_rial'] as num).toInt());
+    result['current_balance_rial'] = (result['opening_balance_rial'] as num).toInt() + (totals.first['net'] as num).toInt();
+    return result;
+  }
+
   Future<Map<String, Object?>?> currentPettyCashPeriod() async {
     final db = await database;
     final rows = await db.query('petty_cash_periods',
