@@ -689,6 +689,12 @@ class _ExpenseFormPageState extends State<ExpenseFormPage> {
 
 
 
+String _formatRialArchive(int value) {
+  final digits = value.abs().toString().replaceAllMapped(
+    RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},');
+  return _persianDigits('${value < 0 ? '−' : ''}$digits');
+}
+
 class PettyCashArchivePage extends StatefulWidget {
   const PettyCashArchivePage({super.key});
   @override
@@ -756,8 +762,8 @@ class _PettyCashArchivePageState extends State<PettyCashArchivePage> {
                   const SizedBox(height: 12),
                   _summaryLine('شروع دوره', _date(p['opened_at'])),
                   _summaryLine('پایان دوره', _date(p['closed_at'])),
-                  _summaryLine('هزینه‌شده', _formatRial((p['expense_total_rial'] as num).toInt())),
-                  _summaryLine('مانده پایان دوره', _formatRial((p['closing_balance_rial'] as num?)?.toInt() ??
+                  _summaryLine('هزینه‌شده', _formatRialArchive((p['expense_total_rial'] as num).toInt())),
+                  _summaryLine('مانده پایان دوره', _formatRialArchive((p['closing_balance_rial'] as num?)?.toInt() ??
                     ((p['opening_balance_rial'] as num).toInt()+(p['movement_net_rial'] as num).toInt()))),
                   const Align(alignment: Alignment.centerLeft,
                     child: Icon(Icons.chevron_left, color: Color(0xFFB56A45))),
@@ -796,10 +802,10 @@ class _PettyCashPeriodDetailPageState extends State<PettyCashPeriodDetailPage> {
             Text('تنخواه شماره ${_persianDigits(p['period_number'].toString())}',
               style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: Color(0xFFB56A45))),
             const SizedBox(height: 10),
-            _summaryLine('مانده انتقالی', _formatRial((p['carry_forward_rial'] as num?)?.toInt() ?? 0)),
-            _summaryLine('شارژ جدید', _formatRial((p['new_recharge_rial'] as num?)?.toInt() ?? 0)),
-            _summaryLine('جمع هزینه‌ها', _formatRial((p['expense_total_rial'] as num).toInt())),
-            _summaryLine('مانده فعلی/نهایی', _formatRial((p['closing_balance_rial'] as num?)?.toInt() ?? (p['current_balance_rial'] as num).toInt()), emphasize: true),
+            _summaryLine('مانده انتقالی', _formatRialArchive((p['carry_forward_rial'] as num?)?.toInt() ?? 0)),
+            _summaryLine('شارژ جدید', _formatRialArchive((p['new_recharge_rial'] as num?)?.toInt() ?? 0)),
+            _summaryLine('جمع هزینه‌ها', _formatRialArchive((p['expense_total_rial'] as num).toInt())),
+            _summaryLine('مانده فعلی/نهایی', _formatRialArchive((p['closing_balance_rial'] as num?)?.toInt() ?? (p['current_balance_rial'] as num).toInt()), emphasize: true),
             _summaryLine('وضعیت', closed ? 'بسته‌شده' : 'فعال'),
           ]))),
           const Padding(padding: EdgeInsets.symmetric(vertical: 12),
@@ -811,7 +817,7 @@ class _PettyCashPeriodDetailPageState extends State<PettyCashPeriodDetailPage> {
                 child: Text(_persianDigits((i+1).toString()), style: const TextStyle(color: Color(0xFF9A593B), fontWeight: FontWeight.bold))),
               title: Text(expenses[i]['description']?.toString() ?? 'بدون شرح', maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle: Text('${expenses[i]['category_name']}  •  ${_persianDigits(expenses[i]['expense_date'].toString().substring(0,10))}'),
-              trailing: Text('${_formatRial((expenses[i]['amount_rial'] as num).toInt())} ریال',
+              trailing: Text('${_formatRialArchive((expenses[i]['amount_rial'] as num).toInt())} ریال',
                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
             )),
         ]);
