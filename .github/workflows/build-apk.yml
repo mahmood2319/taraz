@@ -32,9 +32,11 @@ jobs:
         run: flutter analyze lib
       - name: Build release APK
         run: flutter build apk --release
+      - name: Name Taraz installer
+        run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/TARAZ-Android-v1.0.0.apk
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: taraz-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: TARAZ-Android-v1.0.0
+          path: build/app/outputs/flutter-apk/TARAZ-Android-v1.0.0.apk
           if-no-files-found: error
