@@ -241,7 +241,7 @@ class AppDatabase {
       final now = DateTime.now().toIso8601String();
       final periodId = await txn.insert('petty_cash_periods', {
         'period_number': firstNumber.toString(), 'opened_at': now,
-        'opening_balance_rial': balance, 'carry_forward_rial': 0,
+        'opening_balance_rial': 0, 'carry_forward_rial': 0,
         'new_recharge_rial': balance, 'status': 'open',
       });
       await txn.update('cash_movements', {'period_id': periodId}, where: 'period_id IS NULL');
@@ -253,7 +253,7 @@ class AppDatabase {
     final db = await database;
     final rows = await db.rawQuery("""
       SELECT p.*, COALESCE((SELECT SUM(amount_rial) FROM expenses e WHERE e.period_id=p.id),0) AS expense_total_rial,
-      COALESCE((SELECT SUM(amount_rial * direction) FROM cash_movements m WHERE m.period_id=p.id AND m.movement_type!='opening_fund'),0) AS movement_net_rial
+      COALESCE((SELECT SUM(amount_rial * direction) FROM cash_movements m WHERE m.period_id=p.id),0) AS movement_net_rial
       FROM petty_cash_periods p WHERE p.status='open' ORDER BY p.id DESC LIMIT 1
     """);
     if (rows.isEmpty) throw StateError('تنخواه فعالی وجود ندارد.');
@@ -276,7 +276,7 @@ class AppDatabase {
       final rows = await txn.query('petty_cash_periods', where: "status='open'", orderBy: 'id DESC', limit: 1);
       if (rows.isEmpty) throw StateError('تنخواه فعالی برای بستن وجود ندارد.');
       final period = rows.first; final id = period['id'] as int;
-      final net = await txn.rawQuery("SELECT COALESCE(SUM(amount_rial * direction),0) AS n FROM cash_movements WHERE period_id=? AND movement_type!='opening_fund'", [id]);
+      final net = await txn.rawQuery("SELECT COALESCE(SUM(amount_rial * direction),0) AS n FROM cash_movements WHERE period_id=?", [id]);
       final closing = (period['opening_balance_rial'] as num).toInt() + (net.first['n'] as num).toInt();
       await txn.update('petty_cash_periods', {'closed_at': DateTime.now().toIso8601String(), 'closing_balance_rial': closing, 'status': 'closed'}, where: 'id=?', whereArgs: [id]);
     });
