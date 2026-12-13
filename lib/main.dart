@@ -314,6 +314,9 @@ class _DashboardPageState extends State<DashboardPage> {
                   Text(_persianDigits(data.activePeriod!['period_number'] as String),
                     style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Color(0xFFB56A45))),
                   const Divider(),
+                  if (data.activePeriod!['previous_period_number'] != null)
+                    _summaryLine('هزینه تنخواه قبلی (${_persianDigits(data.activePeriod!['previous_period_number'].toString())})',
+                      _formatRial((data.activePeriod!['previous_expense_total_rial'] as num?)?.toInt() ?? 0)),
                   _summaryLine('مانده انتقالی', _formatRial((data.activePeriod!['carry_forward_rial'] as num?)?.toInt() ?? 0)),
                   _summaryLine('شارژ جدید / دریافتی', _formatRial((data.activePeriod!['new_recharge_rial'] as num?)?.toInt() ?? 0)),
                   _summaryLine('هزینه‌شده در این تنخواه', _formatRial((data.activePeriod!['expense_total_rial'] as num?)?.toInt() ?? 0)),
