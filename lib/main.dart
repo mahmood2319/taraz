@@ -1,7 +1,58 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'data/app_database.dart';
+
+String _toLatinDigits(String value) {
+  const persian = '۰۱۲۳۴۵۶۷۸۹';
+  const arabic = '٠١٢٣٤٥٦٧٨٩';
+  return value.split('').map((char) {
+    final p = persian.indexOf(char);
+    if (p >= 0) return '$p';
+    final a = arabic.indexOf(char);
+    if (a >= 0) return '$a';
+    return char;
+  }).join();
+}
+
+String _digitsOnly(String value) =>
+    _toLatinDigits(value).replaceAll(RegExp(r'[^0-9]'), '');
+
+String _persianDigits(String value) {
+  const digits = '۰۱۲۳۴۵۶۷۸۹';
+  return value.replaceAllMapped(RegExp(r'[0-9]'),
+      (match) => digits[int.parse(match.group(0)!)]);
+}
+
+String _formatGroupedAmount(String value) {
+  final digits = _digitsOnly(value);
+  if (digits.isEmpty) return '';
+  final grouped = digits.replaceAllMapped(
+      RegExp(r'\\B(?=(\\d{3})+(?!\\d))'), (match) => '٬');
+  return _persianDigits(grouped);
+}
+
+class _AmountInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
+    final beforeCursor = newValue.text
+        .substring(0, newValue.selection.extentOffset.clamp(0, newValue.text.length));
+    final cursorDigits = _digitsOnly(beforeCursor).length;
+    final formatted = _formatGroupedAmount(newValue.text);
+    var cursor = 0;
+    var seen = 0;
+    while (cursor < formatted.length && seen < cursorDigits) {
+      if (_digitsOnly(formatted[cursor]).isNotEmpty) seen++;
+      cursor++;
+    }
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: cursor),
+    );
+  }
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,6 +74,7 @@ class TarazApp extends StatelessWidget {
       ],
       theme: ThemeData(
         useMaterial3: true,
+        fontFamily: 'Vazirmatn',
         colorScheme: ColorScheme.fromSeed(seedColor: copper, brightness: Brightness.light,
           surface: const Color(0xFFFFFBF6)),
         scaffoldBackgroundColor: const Color(0xFFF7F3EE),
@@ -71,7 +123,7 @@ class _DashboardPageState extends State<DashboardPage> {
   String _formatRial(int value) {
     final digits = value.abs().toString().replaceAllMapped(
       RegExp(r'\B(?=(\d{3})+(?!\d))'), (match) => '٬');
-    return '${value < 0 ? '−' : ''}$digits';
+    return _persianDigits('${value < 0 ? '−' : ''}$digits');
   }
   @override
   Widget build(BuildContext context) {
@@ -182,7 +234,7 @@ class _ExpenseFormPageState extends State<ExpenseFormPage> {
   }
   Future<void> _save() async {
     if (!_formKey.currentState!.validate() || _categoryId == null) return;
-    final rawAmount = _amountController.text.replaceAll(',', '').replaceAll('٬', '').trim();
+    final rawAmount = _digitsOnly(_amountController.text);
     final amount = int.parse(rawAmount);
     final date = _parseJalaliDate(_dateController.text)!;
     setState(() => _saving = true);
@@ -223,10 +275,11 @@ class _ExpenseFormPageState extends State<ExpenseFormPage> {
             validator: (value) => value == null ? 'مرکز هزینه را انتخاب کنید' : null),
           const SizedBox(height: 14),
           TextFormField(controller: _amountController, keyboardType: TextInputType.number,
+            inputFormatters: [_AmountInputFormatter()],
             decoration: const InputDecoration(labelText: 'مبلغ (ریال) *',
               hintText: 'مثلاً ۲۵۰۰۰۰۰', prefixIcon: Icon(Icons.payments_outlined)),
             validator: (value) {
-              final parsed = int.tryParse((value ?? '').replaceAll(',', '').replaceAll('٬', '').trim());
+              final parsed = int.tryParse(_digitsOnly(value ?? ''));
               return parsed == null || parsed <= 0 ? 'مبلغ معتبر و بیشتر از صفر وارد کنید' : null;
             }),
           const SizedBox(height: 14),
