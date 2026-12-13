@@ -438,7 +438,7 @@ class AppDatabase {
   Future<Map<String, Object?>> activePeriodSummary() async {
     final db = await database;
     final rows = await db.rawQuery("""
-      SELECT p.*, COALESCE((SELECT SUM(amount_rial) FROM expenses e WHERE e.period_id=p.id),0) AS expense_total_rial,
+      SELECT p.*, COALESCE((SELECT SUM(amount_rial) FROM expenses e WHERE e.period_id=p.id AND e.is_deleted=0),0) AS expense_total_rial,
       COALESCE((SELECT SUM(amount_rial * direction) FROM cash_movements m WHERE m.period_id=p.id),0) AS movement_net_rial
       FROM petty_cash_periods p WHERE p.status='open' ORDER BY p.id DESC LIMIT 1
     """);
@@ -465,7 +465,7 @@ class AppDatabase {
   Future<Map<String, Object?>> periodClosePreview() async {
     final summary = await activePeriodSummary();
     final db = await database;
-    final expenses = await db.rawQuery("""SELECT e.*, c.name AS category_name FROM expenses e JOIN expense_categories c ON c.id=e.category_id WHERE e.period_id=? ORDER BY e.expense_date, e.id""", [summary['id']]);
+    final expenses = await db.rawQuery("""SELECT e.*, c.name AS category_name FROM expenses e JOIN expense_categories c ON c.id=e.category_id WHERE e.period_id=? AND e.is_deleted=0 ORDER BY e.expense_date, e.id""", [summary['id']]);
     summary['expenses'] = expenses;
     return summary;
   }
