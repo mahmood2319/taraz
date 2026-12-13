@@ -264,20 +264,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 Text('حد بستن دوره: ${_formatRial(data.thresholdRial)} ریال',
                   style: const TextStyle(color: Colors.white70, fontSize: 12)),
               ])),
-            const SizedBox(height: 12),
-            Card(
-              child: ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFF3E2D7),
-                  child: Icon(Icons.format_list_numbered, color: Color(0xFFB56A45)),
-                ),
-                title: const Text('شماره تنخواه', style: TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: const Text('ثبت شماره شروع و مشاهده شماره جاری و قبلی'),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: _managePettyCashNumber,
-              ),
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 18),
             Row(children: [
               Expanded(child: _ActionTile(icon: Icons.add_circle_outline, title: 'ثبت هزینه',
                 subtitle: 'ثبت سند جدید', onTap: _openExpenseForm)),
@@ -290,13 +277,20 @@ class _DashboardPageState extends State<DashboardPage> {
               Expanded(child: _ActionTile(icon: Icons.receipt_long_outlined, title: 'گزارش‌ها',
                 subtitle: 'ریز و تجمیعی', onTap: () {})),
               const SizedBox(width: 12),
-              Expanded(child: _ActionTile(icon: Icons.history, title: 'سوابق',
-                subtitle: 'به‌زودی', onTap: () {})),
+              Expanded(child: _ActionTile(icon: Icons.format_list_numbered, title: 'شماره تنخواه',
+                subtitle: 'تنظیم و صدور خودکار', onTap: _managePettyCashNumber)),
             ]),
             const SizedBox(height: 22),
-            Card(child: ListTile(leading: const CircleAvatar(child: Icon(Icons.category_outlined)),
-              title: const Text('مراکز هزینه'), subtitle: Text('${data.categoryCount} مرکز هزینه ثبت شده'),
-              trailing: const Icon(Icons.chevron_left))),
+            Card(child: ListTile(
+              leading: const CircleAvatar(child: Icon(Icons.category_outlined)),
+              title: const Text('مدیریت مراکز هزینه'),
+              subtitle: Text('${data.categoryCount} مرکز هزینه فعال؛ افزودن، ویرایش و غیرفعال‌سازی'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const ExpenseCategoriesPage()));
+                if (mounted) setState(() => _dashboardFuture = _loadDashboard());
+              })),
             const SizedBox(height: 10),
             const Text('نسخه آغازین تراز', textAlign: TextAlign.center,
               style: TextStyle(color: Colors.black45, fontSize: 12)),
@@ -331,13 +325,16 @@ class _ExpenseFormPageState extends State<ExpenseFormPage> {
     _dateController.text = '${today.year}/${today.month.toString().padLeft(2, '0')}/${today.day.toString().padLeft(2, '0')}';
     _loadCategories();
   }
-  Future<void> _loadCategories() async {
+  Future<void> _loadCategories({int? selectedId}) async {
     try {
       final rows = await AppDatabase.instance.activeExpenseCategories();
       if (!mounted) return;
       setState(() {
         _categories = rows;
-        _categoryId = rows.isEmpty ? null : rows.first['id'] as int;
+        _categoryId = selectedId != null && rows.any((item) => item['id'] == selectedId)
+            ? selectedId
+            : (_categoryId != null && rows.any((item) => item['id'] == _categoryId)
+                ? _categoryId : (rows.isEmpty ? null : rows.first['id'] as int));
         _loading = false;
       });
     } catch (error) {
@@ -345,11 +342,37 @@ class _ExpenseFormPageState extends State<ExpenseFormPage> {
       setState(() { _loadError = error.toString(); _loading = false; });
     }
   }
+
+  Future<void> _addCategoryQuickly() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('افزودن مرکز هزینه'),
+        content: TextField(controller: controller, autofocus: true,
+          decoration: const InputDecoration(labelText: 'نام مرکز هزینه'),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value.trim())),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('افزودن')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.trim().isEmpty) return;
+    try {
+      final id = await AppDatabase.instance.addExpenseCategory(name);
+      await _loadCategories(selectedId: id);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('افزودن مرکز هزینه انجام نشد: $error')));
+    }
+  }
+
   DateTime? _parseJalaliDate(String value) {
-    // Accept Persian, Arabic-Indic, and Latin digits from the calendar field.
     final normalized = _toLatinDigits(value.trim());
-    final match = RegExp(r'^(\\d{4})/(\\d{1,2})/(\\d{1,2})$')
-        .firstMatch(normalized);
+    final match = RegExp(r'^([0-9]{4})/([0-9]{1,2})/([0-9]{1,2})
     if (match == null) return null;
     try {
       final y = int.parse(match.group(1)!);
@@ -359,9 +382,7 @@ class _ExpenseFormPageState extends State<ExpenseFormPage> {
       final check = Jalali.fromDateTime(converted);
       if (check.year != y || check.month != m || check.day != d) return null;
       return DateTime(converted.year, converted.month, converted.day);
-    } catch (_) {
-      return null;
-    }
+    } catch (_) { return null; }
   }
   Future<void> _pickDate() async {
     final initial = _parseJalaliDate(_dateController.text);
@@ -539,7 +560,12 @@ class _ExpenseFormPageState extends State<ExpenseFormPage> {
               child: Text(item['name'] as String, overflow: TextOverflow.ellipsis))).toList(),
             onChanged: _saving ? null : (value) => setState(() => _categoryId = value),
             validator: (value) => value == null ? 'مرکز هزینه را انتخاب کنید' : null),
-          const SizedBox(height: 14),
+          Align(alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _saving ? null : _addCategoryQuickly,
+              icon: const Icon(Icons.add_circle_outline),
+              label: const Text('افزودن مرکز هزینه جدید'))),
+          const SizedBox(height: 6),
           TextFormField(controller: _amountController, keyboardType: TextInputType.number,
             inputFormatters: [_AmountInputFormatter()],
             decoration: const InputDecoration(labelText: 'مبلغ (ریال) *',
@@ -591,6 +617,97 @@ class _ExpenseFormPageState extends State<ExpenseFormPage> {
   }
 }
 
+
+class ExpenseCategoriesPage extends StatefulWidget {
+  const ExpenseCategoriesPage({super.key});
+  @override
+  State<ExpenseCategoriesPage> createState() => _ExpenseCategoriesPageState();
+}
+class _ExpenseCategoriesPageState extends State<ExpenseCategoriesPage> {
+  late Future<List<Map<String, Object?>>> _future;
+  @override
+  void initState() { super.initState(); _future = AppDatabase.instance.allExpenseCategories(); }
+  void _reload() => setState(() => _future = AppDatabase.instance.allExpenseCategories());
+
+  Future<void> _editOrAdd({int? id, String? currentName}) async {
+    final controller = TextEditingController(text: currentName ?? '');
+    final name = await showDialog<String>(context: context, builder: (dialogContext) =>
+      AlertDialog(
+        title: Text(id == null ? 'افزودن مرکز هزینه' : 'ویرایش مرکز هزینه'),
+        content: TextField(controller: controller, autofocus: true,
+          decoration: const InputDecoration(labelText: 'نام مرکز هزینه'),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value.trim())),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('ذخیره')),
+        ],
+      ));
+    controller.dispose();
+    if (name == null || name.trim().isEmpty) return;
+    try {
+      if (id == null) { await AppDatabase.instance.addExpenseCategory(name); }
+      else { await AppDatabase.instance.renameExpenseCategory(id, name); }
+      _reload();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('ذخیره انجام نشد: $error')));
+    }
+  }
+
+  Future<void> _toggle(Map<String, Object?> item) async {
+    final active = (item['is_active'] as int) == 1;
+    try {
+      await AppDatabase.instance.setExpenseCategoryActive(item['id'] as int, !active);
+      _reload();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تغییر وضعیت انجام نشد: $error')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('مدیریت مراکز هزینه')),
+    floatingActionButton: FloatingActionButton.extended(
+      onPressed: () => _editOrAdd(), icon: const Icon(Icons.add),
+      label: const Text('مرکز جدید'), backgroundColor: const Color(0xFFB56A45),
+      foregroundColor: Colors.white),
+    body: FutureBuilder<List<Map<String, Object?>>>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return Center(child: Text('خطا: ${snapshot.error}'));
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        final items = snapshot.data!;
+        return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 90), children: [
+          const Card(child: Padding(padding: EdgeInsets.all(14),
+            child: Text('۲۲ مرکز اولیه حفظ شده‌اند. می‌توانید مرکز جدید اضافه کنید یا موارد قبلی را ویرایش و غیرفعال کنید. سوابق هزینه‌های ثبت‌شده با نام قبلی محفوظ می‌مانند.'))),
+          for (final item in items)
+            Card(child: ListTile(
+              leading: CircleAvatar(
+                backgroundColor: (item['is_active'] as int) == 1
+                    ? const Color(0xFFF3E2D7) : Colors.grey.shade200,
+                child: Icon(Icons.category_outlined,
+                  color: (item['is_active'] as int) == 1 ? const Color(0xFFB56A45) : Colors.grey)),
+              title: Text(item['name'] as String,
+                style: TextStyle(color: (item['is_active'] as int) == 1 ? null : Colors.grey,
+                  fontWeight: FontWeight.w600)),
+              subtitle: Text((item['is_active'] as int) == 1 ? 'فعال' : 'غیرفعال'),
+              trailing: PopupMenuButton<String>(
+                onSelected: (value) {
+                  if (value == 'edit') _editOrAdd(id: item['id'] as int, currentName: item['name'] as String);
+                  if (value == 'toggle') _toggle(item);
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(value: 'edit', child: Text('ویرایش نام')),
+                  PopupMenuItem(value: 'toggle',
+                    child: Text((item['is_active'] as int) == 1 ? 'غیرفعال‌کردن' : 'فعال‌کردن')),
+                ]))),
+        ]);
+      }),
+  );
+}
+
 class _DashboardData {
   const _DashboardData({required this.balanceRial, required this.categoryCount, required this.thresholdRial});
   final int balanceRial, categoryCount, thresholdRial;
@@ -609,7 +726,8 @@ class _ActionTile extends StatelessWidget {
       ])),
   ));
 }
-).firstMatch(normalized);
+)
+        .firstMatch(normalized);
     if (match == null) return null;
     try {
       final y = int.parse(match.group(1)!);
