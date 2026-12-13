@@ -253,7 +253,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 pw.TableRow(children: ['تاریخ','مرکز هزینه','شرح','مبلغ (ریال)'].map((v) =>
                   pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(v, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)))).toList()),
                 ...expenses.map((e) => pw.TableRow(children: [
-                  pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(_persianDigits(Jalali.fromDateTime(DateTime.parse(e['expense_date'] as String)).toString()))),
+                  pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(_formatJalaliDate(e['expense_date'] as String))),
                   pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(e['category_name']?.toString() ?? '')),
                   pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(e['description']?.toString() ?? '')),
                   pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text(_formatRial((e['amount_rial'] as num).toInt()))),
@@ -265,6 +265,11 @@ class _DashboardPageState extends State<DashboardPage> {
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ساخت پیش‌نمایش چاپ انجام نشد: $e')));
     }
+  }
+
+  String _formatJalaliDate(String value) {
+    final date = Jalali.fromDateTime(DateTime.parse(value));
+    return _persianDigits('${date.year}/${date.month.toString().padLeft(2, '0')}/${date.day.toString().padLeft(2, '0')}');
   }
 
   String _formatRial(int value) {
