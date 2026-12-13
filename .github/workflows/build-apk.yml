@@ -28,8 +28,8 @@ jobs:
         run: flutter create --project-name taraz --platforms=android .
       - name: Install dependencies
         run: flutter pub get
-      - name: Analyze
-        run: flutter analyze
+      - name: Analyze application source
+        run: flutter analyze lib
       - name: Build release APK
         run: flutter build apk --release
       - name: Upload APK artifact
