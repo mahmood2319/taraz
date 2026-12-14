@@ -749,7 +749,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
             pw.TableRow(decoration: const pw.BoxDecoration(color: _pale), children: [
               _cell(_boldPdfFont, _rial(total), center: true, fill: _pale),
               _cell(_boldPdfFont, _persianDigits(expenses.length.toString()), center: true, fill: _pale),
-              _cell(_boldPdfFont, 'جمع هزینه‌های ثبت‌شده', fill: _pale),
+              _cell(_boldPdfFont, corrections.isNotEmpty ? 'جمع کل پس از اصلاحات' : 'جمع کل', fill: _pale),
               _cell(_boldPdfFont, '', center: true, fill: _pale),
             ]),
           ]),
