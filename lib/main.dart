@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -66,6 +67,8 @@ Future<void> main() async {
   // DashboardPage's FutureBuilder can show the actual error instead of
   // leaving the user on a blank launch screen. Existing database is untouched.
   runApp(const TarazApp());
+  // Keep one rolling, app-private recovery snapshot per day. Never block launch.
+  unawaited(TarazBackupService.instance.ensureDailySnapshot());
 }
 
 class TarazApp extends StatelessWidget {
