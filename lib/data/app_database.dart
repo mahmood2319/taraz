@@ -410,7 +410,13 @@ class AppDatabase {
       if (activeRows.isEmpty) throw StateError('برای اثر مالی سند اصلاحی ابتدا تنخواه فعال صادر کنید.');
       final active = activeRows.first;
       final activeId = (active['id'] as num).toInt();
-      final oldAmount = (old['amount_rial'] as num).toInt();
+      final previousVouchers = await txn.query('expense_correction_vouchers',
+        where: 'expense_id = ?', whereArgs: [expenseId], orderBy: 'id DESC', limit: 1);
+      // Repeated corrections compare against the last corrected value, not the
+      // immutable amount in the original closed-period expense.
+      final oldAmount = previousVouchers.isEmpty
+          ? (old['amount_rial'] as num).toInt()
+          : (previousVouchers.first['corrected_amount_rial'] as num).toInt();
       final delta = correctedAmountRial - oldAmount;
       final now = DateTime.now().toIso8601String();
       if (delta > 0) {
@@ -481,10 +487,18 @@ class AppDatabase {
       SELECT COALESCE(SUM(amount_rial*direction),0) AS net
       FROM cash_movements WHERE period_id=?
     """, [periodId]);
-    final sourceCorrections = await db.query('expense_correction_vouchers',
-      where: 'source_period_id = ?', whereArgs: [periodId], orderBy: 'id ASC');
-    final effectCorrections = await db.query('expense_correction_vouchers',
-      where: 'effect_period_id = ?', whereArgs: [periodId], orderBy: 'id ASC');
+    final sourceCorrections = await db.rawQuery("""
+      SELECT v.*, p.period_number AS effect_period_number
+      FROM expense_correction_vouchers v
+      JOIN petty_cash_periods p ON p.id = v.effect_period_id
+      WHERE v.source_period_id = ? ORDER BY v.id ASC
+    """, [periodId]);
+    final effectCorrections = await db.rawQuery("""
+      SELECT v.*, p.period_number AS source_period_number
+      FROM expense_correction_vouchers v
+      JOIN petty_cash_periods p ON p.id = v.source_period_id
+      WHERE v.effect_period_id = ? ORDER BY v.id ASC
+    """, [periodId]);
     result['expenses'] = expenses;
     result['correction_vouchers'] = sourceCorrections;
     result['effect_correction_vouchers'] = effectCorrections;
