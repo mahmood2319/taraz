@@ -1189,11 +1189,17 @@ class _PettyCashPeriodDetailPageState extends State<PettyCashPeriodDetailPage> {
     try {
       final newAmount = int.tryParse(_digitsOnly(amount.text));
       if (newAmount == null) throw StateError('مبلغ صحیح را وارد کنید.');
-      await AppDatabase.instance.correctClosedPeriodExpense(
+      final oldAmount = (expense['amount_rial'] as num).toInt();
+      final voucherNumber = await AppDatabase.instance.correctClosedPeriodExpense(
         expenseId: (expense['id'] as num).toInt(),
         correctedAmountRial: newAmount, reason: reason.text);
+      _reload();
+      final difference = newAmount - oldAmount;
+      final differenceText = difference == 0
+          ? 'بدون اختلاف مبلغ'
+          : 'اختلاف: ${_formatRialArchive(difference.abs())} ریال (${difference > 0 ? 'افزایش هزینه' : 'کاهش هزینه'})';
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('سند اصلاحی در تنخواه فعال ثبت شد؛ گزارش دوره قبلی دست‌نخورده ماند.')));
+        SnackBar(content: Text('سند اصلاحی شماره $voucherNumber ثبت شد. $differenceText. اثر مالی در تنخواه فعال اعمال شد.')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ثبت سند اصلاحی انجام نشد: $e')));
     } finally { amount.dispose(); reason.dispose(); }
@@ -1249,6 +1255,38 @@ class _PettyCashPeriodDetailPageState extends State<PettyCashPeriodDetailPage> {
                 ),
               ]),
             )),
+          if ((p['correction_vouchers'] as List? ?? []).isNotEmpty) ...[
+            const Padding(padding: EdgeInsets.only(top: 18, bottom: 8),
+              child: Text('سندهای اصلاحی صادرشده برای این تنخواه',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+            for (final v in (p['correction_vouchers'] as List).cast<Map<String,Object?>>())
+              Card(color: const Color(0xFFFFF8F1), child: Padding(
+                padding: const EdgeInsets.all(14), child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text('سند اصلاحی ${v['voucher_number']}',
+                      style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF9A593B))),
+                    Text('مرجع: ${v['original_document_number']}  •  تنخواه اثر: ${_persianDigits(v['effect_period_id'].toString())}'),
+                    _summaryLine('مبلغ قبلی', _formatRialArchive((v['original_amount_rial'] as num).toInt())),
+                    _summaryLine('مبلغ اصلاح‌شده', _formatRialArchive((v['corrected_amount_rial'] as num).toInt())),
+                    _summaryLine('اختلاف', _formatRialArchive((v['difference_rial'] as num).toInt()), emphasize: true),
+                    Text('دلیل: ${v['reason']}', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                  ]))),
+          ],
+          if ((p['effect_correction_vouchers'] as List? ?? []).isNotEmpty) ...[
+            const Padding(padding: EdgeInsets.only(top: 18, bottom: 8),
+              child: Text('اصلاحات مالی اثرگذار بر این تنخواه',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+            for (final v in (p['effect_correction_vouchers'] as List).cast<Map<String,Object?>>())
+              Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text('سند ${v['voucher_number']}  •  مرجع ${v['original_document_number']}',
+                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                  _summaryLine('مبلغ قبلی', _formatRialArchive((v['original_amount_rial'] as num).toInt())),
+                  _summaryLine('مبلغ صحیح', _formatRialArchive((v['corrected_amount_rial'] as num).toInt())),
+                  _summaryLine('اثر بر موجودی', _formatRialArchive(-((v['difference_rial'] as num).toInt())), emphasize: true),
+                  Text('دلیل: ${v['reason']}', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                ]))),
+          ],
         ]);
       }),
   );
