@@ -543,30 +543,32 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
         pw.SizedBox(height: 6),
         pw.Table(
           border: pw.TableBorder.all(color: PdfColors.grey300, width: .5),
+          // PDF tables keep physical column order independent of RTL text direction.
+          // Reverse the cells so the row-number column is physically on the RIGHT.
           columnWidths: {
-            0: const pw.FixedColumnWidth(28),
-            1: const pw.FlexColumnWidth(2.0),
-            2: const pw.FlexColumnWidth(1.0),
-            3: const pw.FlexColumnWidth(1.5),
+            0: const pw.FlexColumnWidth(1.5),
+            1: const pw.FlexColumnWidth(1.0),
+            2: const pw.FlexColumnWidth(2.0),
+            3: const pw.FixedColumnWidth(28),
           },
           children: [
             pw.TableRow(repeat: true, decoration: const pw.BoxDecoration(color: _ink),
-              children: ['ردیف', 'نوع هزینه', 'تعداد فاکتور', 'جمع هزینه‌ها (ریال)'].map((v) =>
+              children: ['جمع هزینه‌ها (ریال)', 'تعداد فاکتور', 'نوع هزینه', 'ردیف'].map((v) =>
                 pw.Padding(padding: const pw.EdgeInsets.all(6),
                   child: pw.Text(v, textAlign: pw.TextAlign.center,
                     style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.white,
                       fontWeight: pw.FontWeight.bold)))).toList()),
             ...expenseGroups.asMap().entries.map((entry) => pw.TableRow(children: [
-              _cell(font, _persianDigits((entry.key + 1).toString()), center: true),
-              _cell(font, entry.value.key),
-              _cell(font, _persianDigits(entry.value.value['count'].toString()), center: true),
               _cell(font, _rial(entry.value.value['total']), center: true),
+              _cell(font, _persianDigits(entry.value.value['count'].toString()), center: true),
+              _cell(font, entry.value.key),
+              _cell(font, _persianDigits((entry.key + 1).toString()), center: true),
             ])),
             pw.TableRow(decoration: const pw.BoxDecoration(color: _pale), children: [
-              _cell(font, '', center: true, fill: _pale),
-              _cell(font, 'جمع کل', fill: _pale),
-              _cell(font, _persianDigits(expenses.length.toString()), center: true, fill: _pale),
               _cell(font, _rial(total), center: true, fill: _pale),
+              _cell(font, _persianDigits(expenses.length.toString()), center: true, fill: _pale),
+              _cell(font, 'جمع کل', fill: _pale),
+              _cell(font, '', center: true, fill: _pale),
             ]),
           ]),
         if (corrections.isNotEmpty) ...[
