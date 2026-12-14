@@ -598,7 +598,6 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
                 decoration: pw.BoxDecoration(color: entry.key.isEven ? PdfColors.white : const PdfColor.fromInt(0xFFFAF6F1)),
                 children: [
                 _cell(font, entry.value['voucher_number']?.toString() ?? '', center: true),
-                _cell(font, v['voucher_number']?.toString() ?? '', center: true),
                 _cell(font, entry.value['original_document_number']?.toString() ?? '', center: true),
                 _cell(font, _rial(entry.value['original_amount_rial']), center: true),
                 _cell(font, _rial(entry.value['corrected_amount_rial']), center: true),
