@@ -26,6 +26,50 @@ jobs:
           cache: true
       - name: Generate Android platform files
         run: flutter create --project-name taraz --platforms=android .
+      - name: Apply Taraz launcher icon and app label
+        run: |
+          mkdir -p android/app/src/main/res/drawable
+          mkdir -p android/app/src/main/res/mipmap-anydpi
+          mkdir -p android/app/src/main/res/mipmap-anydpi-v26
+          mkdir -p android/app/src/main/res/values
+          cat > android/app/src/main/res/values/taraz_launcher.xml <<'EOF'
+          <resources>
+              <color name="taraz_launcher_background">#263B38</color>
+          </resources>
+          EOF
+          cat > android/app/src/main/res/drawable/taraz_launcher_foreground.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#F5E8D4"
+                  android:pathData="M22,29 C22,25 25,22 29,22 H75 C80,22 84,26 84,31 V76 C84,81 80,85 75,85 H29 C25,85 22,82 22,78 Z"/>
+              <path android:fillColor="#B56A45"
+                  android:pathData="M22,35 H84 V44 H22 Z"/>
+              <path android:fillColor="#D7A85D"
+                  android:pathData="M31,51 H57 V56 H31 Z M31,62 H53 V67 H31 Z M31,73 H48 V78 H31 Z"/>
+              <path android:fillColor="#2D9990"
+                  android:pathData="M70,53 A13,13 0,1 0,70 79 A13,13 0,1 0,70 53"/>
+              <path android:fillColor="#FFFFFF"
+                  android:pathData="M64,65 L68,69 L76,60 L79,63 L68,75 L61,68 Z"/>
+          </vector>
+          EOF
+          cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/taraz_launcher_background"/>
+              <foreground android:drawable="@drawable/taraz_launcher_foreground"/>
+          </adaptive-icon>
+          EOF
+          cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          cp android/app/src/main/res/drawable/taraz_launcher_foreground.xml android/app/src/main/res/mipmap-anydpi/ic_launcher.xml
+          cp android/app/src/main/res/drawable/taraz_launcher_foreground.xml android/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          s = s.replace('android:label="taraz"', 'android:label="تراز"')
+          s = s.replace('android:label="Taraz"', 'android:label="تراز"')
+          p.write_text(s)
+          PY
       - name: Install Android API 36 and set compile SDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
