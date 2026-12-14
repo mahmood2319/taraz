@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:cryptography/cryptography.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdf_text_shaper/pdf_text_shaper.dart';
 import 'package:pdf/pdf.dart' show PdfColor, PdfColors, PdfPageFormat;
@@ -119,8 +120,9 @@ class TarazPinService {
   static const _hashKey = 'taraz_pin_hash_v1';
   static Future<bool> hasPin() async => await _storage.read(key: _hashKey) != null;
   static Future<String> _hash(String salt, String pin) async {
-    final digest = await Sha256().hash(utf8.encode('$salt:$pin'));
-    return base64UrlEncode(digest.bytes);
+    final algorithm = Pbkdf2(macAlgorithm: Hmac.sha256(), iterations: 100000, bits: 256);
+    final key = await algorithm.deriveKey(secretKey: SecretKey(utf8.encode(pin)), nonce: base64Url.decode(salt));
+    return base64UrlEncode(await key.extractBytes());
   }
   static Future<bool> verify(String pin) async {
     final salt = await _storage.read(key: _saltKey);
