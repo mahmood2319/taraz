@@ -26,6 +26,20 @@ jobs:
           cache: true
       - name: Generate Android platform files
         run: flutter create --project-name taraz --platforms=android .
+      - name: Install Android API 36 and set compile SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
+            grep -n 'compileSdk' android/app/build.gradle.kts
+          elif [ -f android/app/build.gradle ]; then
+            sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' android/app/build.gradle
+            grep -n 'compileSdk' android/app/build.gradle
+          else
+            echo "Android app Gradle file not found" >&2
+            exit 1
+          fi
       - name: Download Persian Vazirmatn font
         run: |
           mkdir -p fonts
