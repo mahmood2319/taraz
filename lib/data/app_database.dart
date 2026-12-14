@@ -99,10 +99,12 @@ class AppDatabase {
               columns: ['document_number'], where: 'id = ?', whereArgs: [expenseId], limit: 1);
             if (expenseRows.isEmpty) continue;
             sequence++;
+            final effectPeriodId = movements.isNotEmpty
+                ? movements.first['period_id'] : laterPeriods.first['id'];
             await db.insert('expense_correction_vouchers', {
               'voucher_number': 'E-${sequence.toString().padLeft(6, '0')}',
               'expense_id': expenseId, 'source_period_id': sourceId,
-              'effect_period_id': laterPeriods.first['id'],
+              'effect_period_id': effectPeriodId,
               'movement_id': movements.isEmpty ? null : movements.first['id'],
               'original_document_number': expenseRows.first['document_number'],
               'original_amount_rial': oldAmount, 'corrected_amount_rial': newAmount,
