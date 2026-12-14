@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:pdf_text_shaper/pdf_text_shaper.dart';
 import 'package:pdf/pdf.dart' show PdfColor, PdfColors, PdfPageFormat;
 import 'package:printing/printing.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -185,7 +186,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 const Text('شماره اولین تنخواه را یک‌بار وارد کنید؛ شماره دوره‌های بعدی خودکار و به‌ترتیب صادر می‌شوند.'),
                 const SizedBox(height: 12),
                 TextField(controller: numberController, keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'شماره اولین تنخواه', hintText: 'مثلاً ۳۲')),
+                  decoration: const InputDecoration(labelText: 'شماره اولین تنخواه', hintText: 'مثلاً ۱۴۰۵۳۳')),
               ],
               if (errorText != null) ...[
                 const SizedBox(height: 8),
@@ -447,6 +448,15 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
   static const _ink = PdfColor.fromInt(0xFF263B38);
   static const _copper = PdfColor.fromInt(0xFFB56A45);
   static const _pale = PdfColor.fromInt(0xFFF4EEE7);
+  late ShapedFont _regularPdfFont;
+  late ShapedFont _boldPdfFont;
+
+  pw.Widget _pdfText(String value, {double size = 8, bool bold = false, PdfColor? color, ShapedTextAlign align = ShapedTextAlign.start}) =>
+      ShapedText(value, style: ShapedTextStyle(
+        font: bold ? _boldPdfFont : _regularPdfFont,
+        fontSize: size, color: color ?? _ink,
+        direction: ShapedTextDirection.rightToLeft, align: align,
+      ));
 
   String _rial(Object? value) {
     final n = (value as num?)?.toInt() ?? 0;
@@ -462,9 +472,11 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
   }
 
   Future<Uint8List> _makePdf(PdfPageFormat format) async {
-    final fontData = await rootBundle.load('fonts/Vazirmatn[wght].ttf');
-    final font = pw.Font.ttf(fontData);
-    final pdf = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: font));
+    final regularData = await rootBundle.load('fonts/Vazirmatn-Regular.ttf');
+    final boldData = await rootBundle.load('fonts/Vazirmatn-Bold.ttf');
+    _regularPdfFont = ShapedFont.fromBytes(regularData.buffer.asUint8List(regularData.offsetInBytes, regularData.lengthInBytes), name: 'Vazirmatn Regular');
+    _boldPdfFont = ShapedFont.fromBytes(boldData.buffer.asUint8List(boldData.offsetInBytes, boldData.lengthInBytes), name: 'Vazirmatn Bold');
+    final pdf = pw.Document();
     final report = widget.report;
     final expenses = (report['expenses'] as List).cast<Map<String, Object?>>();
     final corrections = (report['effect_correction_vouchers'] as List? ?? [])
@@ -481,6 +493,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
     final carry = (report['carry_forward_rial'] as num?)?.toInt() ?? 0;
     final received = (report['new_recharge_rial'] as num?)?.toInt() ?? 0;
     final total = (report['expense_total_rial'] as num?)?.toInt() ?? 0;
+    final correctionNet = corrections.fold<int>(0, (sum, v) => sum + ((v['difference_rial'] as num?)?.toInt() ?? 0));
     final closing = (report['closing_balance_rial'] as num?)?.toInt() ??
         (report['current_balance_rial'] as num?)?.toInt() ?? 0;
     final opening = (report['opening_balance_rial'] as num?)?.toInt() ?? carry;
@@ -492,20 +505,15 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
         padding: const pw.EdgeInsets.only(bottom: 9),
         decoration: const pw.BoxDecoration(
           border: pw.Border(bottom: pw.BorderSide(color: _copper, width: 1.4))),
-        child: pw.Column(children: [
-          pw.Text('تنخواه نشر ماهی', style: pw.TextStyle(
-            font: font, fontSize: 20, fontWeight: pw.FontWeight.bold, color: _ink)),
-          pw.SizedBox(height: 3),
-          pw.Text('گزارش نهایی تنخواه', style: pw.TextStyle(
-            font: font, fontSize: 12, color: _copper)),
+        child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
+          _pdfText('تنخواه نشر ماهی', size: 21, bold: true, color: _ink, align: ShapedTextAlign.center),
         ])),
       footer: (ctx) => pw.Container(
         alignment: pw.Alignment.center,
         padding: const pw.EdgeInsets.only(top: 8),
         decoration: const pw.BoxDecoration(
           border: pw.Border(top: pw.BorderSide(color: PdfColors.grey300))),
-        child: pw.Text('صفحه ${_persianDigits(ctx.pageNumber.toString())} از ${_persianDigits(ctx.pagesCount.toString())}',
-          style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.grey700))),
+        child: _pdfText('صفحه ${_persianDigits(ctx.pageNumber.toString())} از ${_persianDigits(ctx.pagesCount.toString())}', size: 9, color: PdfColors.grey800, align: ShapedTextAlign.center)),
       build: (ctx) => [
         pw.SizedBox(height: 12),
         pw.Container(
@@ -515,15 +523,15 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
             border: pw.Border.all(color: PdfColors.grey300)),
           child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
             pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              pw.Text('کد تنخواه', style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.grey700)),
-              pw.Text(number, style: pw.TextStyle(font: font, fontSize: 12, fontWeight: pw.FontWeight.bold)),
+              _pdfText('کد تنخواه', size: 9, color: PdfColors.grey800),
+              _pdfText(number, size: 13, bold: true),
             ]),
             pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              pw.Text('تاریخ دریافت / شروع تنخواه', style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.grey700)),
-              pw.Text(_date(report['opened_at']), style: pw.TextStyle(font: font, fontSize: 9)),
+              _pdfText('تاریخ دریافت / شروع تنخواه', size: 9, color: PdfColors.grey800),
+              _pdfText(_date(report['opened_at']), size: 10, bold: true),
               pw.SizedBox(height: 3),
-              pw.Text('تاریخ بستن تنخواه', style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.grey700)),
-              pw.Text(_date(report['closed_at']), style: pw.TextStyle(font: font, fontSize: 9)),
+              _pdfText('تاریخ بستن تنخواه', size: 9, color: PdfColors.grey800),
+              _pdfText(_date(report['closed_at']), size: 10, bold: true),
             ]),
           ])),
         pw.SizedBox(height: 10),
@@ -539,7 +547,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
             _summaryRow(font, 'مانده صندوق در تاریخ ${_date(report['closed_at'])}', _rial(closing), 'تعداد اسناد', _persianDigits(expenses.length.toString())),
           ]),
         pw.SizedBox(height: 14),
-        pw.Text('ریز هزینه‌ها', style: pw.TextStyle(font: font, fontSize: 12, fontWeight: pw.FontWeight.bold, color: _copper)),
+        _pdfText('ریز هزینه‌ها', size: 13, bold: true, color: _copper),
         pw.SizedBox(height: 6),
         pw.Table(
           border: pw.TableBorder.all(color: PdfColors.grey300, width: .5),
@@ -555,9 +563,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
             pw.TableRow(repeat: true, decoration: const pw.BoxDecoration(color: _ink),
               children: ['جمع هزینه‌ها (ریال)', 'تعداد فاکتور', 'نوع هزینه', 'ردیف'].map((v) =>
                 pw.Padding(padding: const pw.EdgeInsets.all(6),
-                  child: pw.Text(v, textAlign: pw.TextAlign.center,
-                    style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.white,
-                      fontWeight: pw.FontWeight.bold)))).toList()),
+                  child: _pdfText(v, size: 9, bold: true, color: PdfColors.white, align: ShapedTextAlign.center))).toList()),
             ...expenseGroups.asMap().entries.map((entry) => pw.TableRow(
               decoration: pw.BoxDecoration(color: entry.key.isEven ? PdfColors.white : const PdfColor.fromInt(0xFFFAF6F1)),
               children: [
@@ -566,17 +572,23 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
               _cell(font, entry.value.key),
               _cell(font, _persianDigits((entry.key + 1).toString()), center: true),
             ])),
+            if (corrections.isNotEmpty)
+              pw.TableRow(decoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFFFFF1E6)), children: [
+                _cell(_regularPdfFont, _rial(correctionNet), center: true, fill: const PdfColor.fromInt(0xFFFFF1E6)),
+                _cell(_regularPdfFont, '', center: true, fill: const PdfColor.fromInt(0xFFFFF1E6)),
+                _cell(_boldPdfFont, 'خالص اثر اسناد اصلاحی', fill: const PdfColor.fromInt(0xFFFFF1E6)),
+                _cell(_regularPdfFont, '', center: true, fill: const PdfColor.fromInt(0xFFFFF1E6)),
+              ]),
             pw.TableRow(decoration: const pw.BoxDecoration(color: _pale), children: [
-              _cell(font, _rial(total), center: true, fill: _pale),
-              _cell(font, _persianDigits(expenses.length.toString()), center: true, fill: _pale),
-              _cell(font, 'جمع کل', fill: _pale),
-              _cell(font, '', center: true, fill: _pale),
+              _cell(_boldPdfFont, _rial(total), center: true, fill: _pale),
+              _cell(_boldPdfFont, _persianDigits(expenses.length.toString()), center: true, fill: _pale),
+              _cell(_boldPdfFont, 'جمع کل پس از اصلاحات', fill: _pale),
+              _cell(_regularPdfFont, '', center: true, fill: _pale),
             ]),
           ]),
         if (corrections.isNotEmpty) ...[
           pw.SizedBox(height: 14),
-          pw.Text('اسناد اصلاحی اثرگذار بر این تنخواه',
-            style: pw.TextStyle(font: font, fontSize: 12, fontWeight: pw.FontWeight.bold, color: _ink)),
+          _pdfText('اسناد اصلاحی اثرگذار بر این تنخواه', size: 13, bold: true, color: _ink),
           pw.SizedBox(height: 6),
           pw.Table(
             border: pw.TableBorder.all(color: PdfColors.grey300, width: .5),
@@ -591,9 +603,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
               pw.TableRow(repeat: true, decoration: const pw.BoxDecoration(color: _ink),
                 children: ['شماره اصلاحی','سند مرجع','مبلغ قبلی','مبلغ صحیح','اختلاف'].map((v) =>
                   pw.Padding(padding: const pw.EdgeInsets.all(5),
-                    child: pw.Text(v, textAlign: pw.TextAlign.center,
-                      style: pw.TextStyle(font: font, fontSize: 7, color: PdfColors.white,
-                        fontWeight: pw.FontWeight.bold)))).toList()),
+                    child: _pdfText(v, size: 8, bold: true, color: PdfColors.white, align: ShapedTextAlign.center))).toList()),
               ...corrections.asMap().entries.map((entry) => pw.TableRow(
                 decoration: pw.BoxDecoration(color: entry.key.isEven ? PdfColors.white : const PdfColor.fromInt(0xFFFAF6F1)),
                 children: [
@@ -607,18 +617,15 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
           pw.SizedBox(height: 5),
           ...corrections.map((v) => pw.Padding(
             padding: const pw.EdgeInsets.only(bottom: 3),
-            child: pw.Text('دلیل ${v['voucher_number']}: ${v['reason']}',
-              style: pw.TextStyle(font: font, fontSize: 7, color: PdfColors.grey800)))),
+            child: _pdfText('دلیل ${v['voucher_number']}: ${v['reason']}', size: 8, color: PdfColors.grey900))),
         ],
         pw.SizedBox(height: 10),
         pw.Container(
           padding: const pw.EdgeInsets.all(10),
           decoration: pw.BoxDecoration(color: _pale, borderRadius: pw.BorderRadius.circular(6)),
           child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-            pw.Text('جمع کل هزینه‌ها: ${_rial(total)} ریال',
-              style: pw.TextStyle(font: font, fontSize: 10, fontWeight: pw.FontWeight.bold)),
-            pw.Text('مانده نهایی: ${_rial(closing)} ریال',
-              style: pw.TextStyle(font: font, fontSize: 10, fontWeight: pw.FontWeight.bold, color: _ink)),
+            _pdfText('جمع کل هزینه‌ها: ${_rial(total)} ریال', size: 11, bold: true),
+            _pdfText('مانده نهایی: ${_rial(closing)} ریال', size: 11, bold: true, color: _ink),
           ])),
         pw.SizedBox(height: 28),
         pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceAround, children: [
@@ -627,31 +634,31 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
         ]),
       ],
     ));
-    return pdf.save();
+    final bytes = await pdf.save();
+    _regularPdfFont.dispose();
+    _boldPdfFont.dispose();
+    return bytes;
   }
 
-  pw.TableRow _summaryRow(pw.Font font, String a, String b, String c, String d) =>
+  pw.TableRow _summaryRow(ShapedFont font, String a, String b, String c, String d) =>
     pw.TableRow(children: [
-      _cell(font, a, fill: const PdfColor.fromInt(0xFFE8D8C9)),
+      _cell(_boldPdfFont, a, fill: const PdfColor.fromInt(0xFFE8D8C9)),
       _cell(font, b, center: true),
-      _cell(font, c, fill: const PdfColor.fromInt(0xFFE8D8C9)),
+      _cell(_boldPdfFont, c, fill: const PdfColor.fromInt(0xFFE8D8C9)),
       _cell(font, d, center: true),
     ]);
 
-  pw.Widget _cell(pw.Font font, String value, {bool center = false, PdfColor? fill}) =>
+  pw.Widget _cell(ShapedFont font, String value, {bool center = false, PdfColor? fill}) =>
     pw.Container(
       color: fill,
       alignment: center ? pw.Alignment.center : pw.Alignment.centerRight,
       padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 7),
-      child: pw.Text(value,
-        textDirection: pw.TextDirection.rtl,
-        textAlign: center ? pw.TextAlign.center : pw.TextAlign.right,
-        style: pw.TextStyle(font: font, fontSize: 8, color: _ink)));
+      child: _pdfText(value, size: 9, bold: true, align: center ? ShapedTextAlign.center : ShapedTextAlign.start));
 
-  pw.Widget _signature(pw.Font font, String title, Uint8List? signature) => pw.Container(
+  pw.Widget _signature(ShapedFont font, String title, Uint8List? signature) => pw.Container(
     width: 150, height: 76, alignment: pw.Alignment.topCenter,
     child: pw.Column(children: [
-      pw.Text(title, style: pw.TextStyle(font: font, fontSize: 9)),
+      _pdfText(title, size: 10, bold: true),
       pw.SizedBox(height: 3),
       if (signature != null)
         pw.SizedBox(height: 42, child: pw.Image(pw.MemoryImage(signature), fit: pw.BoxFit.contain))
@@ -747,7 +754,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
         canChangeOrientation: false,
         allowPrinting: true,
         allowSharing: true,
-        pdfFileName: 'Taraz-Petty-Cash-${widget.report['period_number']}.pdf',
+        pdfFileName: 'گزارش تنخواه ${_persianDigits(widget.report['period_number'].toString())}.pdf',
         loadingWidget: const Center(child: CircularProgressIndicator()),
       )),
     ]),
@@ -1374,12 +1381,26 @@ class _PettyCashPeriodDetailPageState extends State<PettyCashPeriodDetailPage> {
   }
 
   Future<void> _correctClosed(Map<String,Object?> expense) async {
-    final amount = TextEditingController(text: _formatRialArchive((expense['amount_rial'] as num).toInt()));
+    final sourcePeriodId = (expense['period_id'] as num).toInt();
+    final priorVouchers = await AppDatabase.instance.correctionVouchersForPeriod(sourcePeriodId, sourcePeriod: true);
+    final expenseId = (expense['id'] as num).toInt();
+    final priorForExpense = priorVouchers.where((v) => (v['expense_id'] as num).toInt() == expenseId).toList();
+    final previousCorrectedAmount = priorForExpense.isEmpty
+        ? (expense['amount_rial'] as num).toInt()
+        : (priorForExpense.last['corrected_amount_rial'] as num).toInt();
+    final activePeriod = await AppDatabase.instance.currentPettyCashPeriod();
+    if (activePeriod == null) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('برای اعمال اثر مالی، ابتدا تنخواه فعال بعدی را صادر کنید.')));
+      return;
+    }
+    final activePeriodId = (activePeriod['id'] as num).toInt();
+    final activePeriodNumber = _persianDigits(activePeriod['period_number'].toString());
+    final amount = TextEditingController(text: _formatRialArchive(previousCorrectedAmount));
     final reason = TextEditingController();
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       title: Text('سند اصلاحی ${expense['document_number']}'),
       content: SizedBox(width: 340, child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Text('مبلغ صحیح را وارد کنید. اثر اختلاف در تنخواه فعال ثبت می‌شود و گزارش دوره بسته تغییر نمی‌کند.'),
+        Text('مبلغ صحیح را وارد کنید. گزارش تنخواه قبلی ثابت می‌ماند؛ اختلاف در تنخواه فعال شماره $activePeriodNumber اعمال و در گزارش همان دوره درج می‌شود.'),
         const SizedBox(height: 10),
         TextField(controller: amount, keyboardType: TextInputType.number,
           inputFormatters: [_AmountInputFormatter()],
@@ -1396,16 +1417,6 @@ class _PettyCashPeriodDetailPageState extends State<PettyCashPeriodDetailPage> {
     try {
       final newAmount = int.tryParse(_digitsOnly(amount.text));
       if (newAmount == null) throw StateError('مبلغ صحیح را وارد کنید.');
-      final oldAmount = (expense['amount_rial'] as num).toInt();
-      final expenseId = (expense['id'] as num).toInt();
-      final sourcePeriodId = (expense['period_id'] as num).toInt();
-      final priorVouchers = await AppDatabase.instance.correctionVouchersForPeriod(
-        sourcePeriodId, sourcePeriod: true);
-      final priorForExpense = priorVouchers.where(
-        (voucher) => (voucher['expense_id'] as num).toInt() == expenseId).toList();
-      final previousCorrectedAmount = priorForExpense.isEmpty
-          ? oldAmount
-          : (priorForExpense.last['corrected_amount_rial'] as num).toInt();
       final voucherNumber = await AppDatabase.instance.correctClosedPeriodExpense(
         expenseId: expenseId,
         correctedAmountRial: newAmount, reason: reason.text);
@@ -1415,7 +1426,10 @@ class _PettyCashPeriodDetailPageState extends State<PettyCashPeriodDetailPage> {
           ? 'بدون اختلاف مبلغ'
           : 'اختلاف: ${_formatRialArchive(difference.abs())} ریال (${difference > 0 ? 'افزایش هزینه' : 'کاهش هزینه'})';
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('سند اصلاحی شماره $voucherNumber ثبت شد. $differenceText. اثر مالی در تنخواه فعال اعمال شد.')));
+        SnackBar(content: Text('سند اصلاحی شماره $voucherNumber ثبت شد. $differenceText. اثر مالی در تنخواه شماره $activePeriodNumber اعمال شد.'),
+          action: SnackBarAction(label: 'مشاهده اثر', onPressed: () {
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => PettyCashPeriodDetailPage(periodId: activePeriodId)));
+          })));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ثبت سند اصلاحی انجام نشد: $e')));
     } finally { amount.dispose(); reason.dispose(); }
