@@ -690,30 +690,31 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
           decoration: pw.BoxDecoration(
             color: _pale, borderRadius: pw.BorderRadius.circular(7),
             border: pw.Border.all(color: PdfColors.grey300)),
-          child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-            pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              _pdfText('کد تنخواه', size: 9, color: PdfColors.grey800),
-              _pdfText(number, size: 13, bold: true),
-            ]),
-            pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              _pdfText('تاریخ دریافت / شروع تنخواه', size: 9, color: PdfColors.grey800),
-              _pdfText(_date(report['opened_at']), size: 10, bold: true),
-              pw.SizedBox(height: 3),
-              _pdfText('تاریخ بستن تنخواه', size: 9, color: PdfColors.grey800),
-              _pdfText(_date(report['closed_at']), size: 10, bold: true),
-            ]),
-          ])),
+          child: pw.Table(
+            columnWidths: {
+              0: const pw.FlexColumnWidth(1.0),
+              1: const pw.FlexColumnWidth(1.0),
+            },
+            children: [
+              _metadataRow('کد تنخواه', number),
+              _metadataRow('تاریخ دریافت / شروع تنخواه', _date(report['opened_at'])),
+              _metadataRow('تاریخ بستن تنخواه', _date(report['closed_at'])),
+            ],
+          )),
         pw.SizedBox(height: compact ? 5 : 10),
         pw.Table(
           border: pw.TableBorder.all(color: PdfColors.grey300, width: .6),
           columnWidths: {
-            0: const pw.FlexColumnWidth(1.05), 1: const pw.FlexColumnWidth(1.1),
-            2: const pw.FlexColumnWidth(1.15), 3: const pw.FlexColumnWidth(1.15),
+            0: const pw.FlexColumnWidth(1.15),
+            1: const pw.FlexColumnWidth(1.0),
           },
           children: [
-            _summaryRow(_regularPdfFont, 'مانده تنخواه قبل', _rial(carry), 'دریافتی این تنخواه', _rial(received)),
-            _summaryRow(_regularPdfFont, 'موجودی این تنخواه', _rial(opening + received), 'جمع هزینه‌ها', _rial(total)),
-            _summaryRow(_regularPdfFont, 'مانده صندوق در تاریخ ${_date(report['closed_at'])}', _rial(closing), 'تعداد اسناد', _persianDigits(expenses.length.toString())),
+            _summaryLine('دریافتی تنخواه', _rial(received)),
+            _summaryLine('جمع هزینه‌ها', _rial(total)),
+            _summaryLine('مانده تنخواه قبل', _rial(carry)),
+            _summaryLine('موجودی این تنخواه', _rial(opening + received)),
+            _summaryLine('مانده صندوق در تاریخ ${_date(report['closed_at'])}', _rial(closing)),
+            _summaryLine('تعداد اسناد', _persianDigits(expenses.length.toString())),
           ]),
         pw.SizedBox(height: compact ? 7 : 14),
         _pdfText('ریز هزینه‌ها', size: 13, bold: true, color: _copper),
@@ -809,13 +810,17 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
     return bytes;
   }
 
-  pw.TableRow _summaryRow(ShapedFont font, String a, String b, String c, String d) =>
-    pw.TableRow(children: [
-      _cell(_boldPdfFont, a, fill: const PdfColor.fromInt(0xFFE8D8C9)),
-      _cell(_boldPdfFont, b, center: true),
-      _cell(_boldPdfFont, c, fill: const PdfColor.fromInt(0xFFE8D8C9)),
-      _cell(_boldPdfFont, d, center: true),
-    ]);
+  // PDF table columns are physical left-to-right; keep the label in
+  // the rightmost cell and its value in the left cell for RTL reports.
+  pw.TableRow _metadataRow(String label, String value) => pw.TableRow(children: [
+    _cell(_boldPdfFont, value, center: true),
+    _cell(_boldPdfFont, label, fill: const PdfColor.fromInt(0xFFE8D8C9)),
+  ]);
+
+  pw.TableRow _summaryLine(String label, String value) => pw.TableRow(children: [
+    _cell(_boldPdfFont, value, center: true),
+    _cell(_boldPdfFont, label, fill: const PdfColor.fromInt(0xFFE8D8C9)),
+  ]);
 
   pw.Widget _cell(ShapedFont font, String value, {bool center = false, PdfColor? fill}) =>
     pw.Container(
