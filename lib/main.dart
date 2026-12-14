@@ -567,23 +567,23 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
             ...expenseGroups.asMap().entries.map((entry) => pw.TableRow(
               decoration: pw.BoxDecoration(color: entry.key.isEven ? PdfColors.white : const PdfColor.fromInt(0xFFFAF6F1)),
               children: [
-              _cell(_regularPdfFont, _rial(entry.value.value['total']), center: true),
-              _cell(_regularPdfFont, _persianDigits(entry.value.value['count'].toString()), center: true),
-              _cell(_regularPdfFont, entry.value.key),
-              _cell(_regularPdfFont, _persianDigits((entry.key + 1).toString()), center: true),
+              _cell(_boldPdfFont, _rial(entry.value.value['total']), center: true),
+              _cell(_boldPdfFont, _persianDigits(entry.value.value['count'].toString()), center: true),
+              _cell(_boldPdfFont, entry.value.key),
+              _cell(_boldPdfFont, _persianDigits((entry.key + 1).toString()), center: true),
             ])),
             if (corrections.isNotEmpty)
               pw.TableRow(decoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFFFFF1E6)), children: [
-                _cell(_regularPdfFont, _rial(correctionNet), center: true, fill: const PdfColor.fromInt(0xFFFFF1E6)),
-                _cell(_regularPdfFont, '', center: true, fill: const PdfColor.fromInt(0xFFFFF1E6)),
+                _cell(_boldPdfFont, _rial(correctionNet), center: true, fill: const PdfColor.fromInt(0xFFFFF1E6)),
+                _cell(_boldPdfFont, '', center: true, fill: const PdfColor.fromInt(0xFFFFF1E6)),
                 _cell(_boldPdfFont, 'خالص اثر اسناد اصلاحی', fill: const PdfColor.fromInt(0xFFFFF1E6)),
-                _cell(_regularPdfFont, '', center: true, fill: const PdfColor.fromInt(0xFFFFF1E6)),
+                _cell(_boldPdfFont, '', center: true, fill: const PdfColor.fromInt(0xFFFFF1E6)),
               ]),
             pw.TableRow(decoration: const pw.BoxDecoration(color: _pale), children: [
               _cell(_boldPdfFont, _rial(total), center: true, fill: _pale),
               _cell(_boldPdfFont, _persianDigits(expenses.length.toString()), center: true, fill: _pale),
               _cell(_boldPdfFont, 'جمع کل پس از اصلاحات', fill: _pale),
-              _cell(_regularPdfFont, '', center: true, fill: _pale),
+              _cell(_boldPdfFont, '', center: true, fill: _pale),
             ]),
           ]),
         if (corrections.isNotEmpty) ...[
@@ -607,11 +607,11 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
               ...corrections.asMap().entries.map((entry) => pw.TableRow(
                 decoration: pw.BoxDecoration(color: entry.key.isEven ? PdfColors.white : const PdfColor.fromInt(0xFFFAF6F1)),
                 children: [
-                _cell(_regularPdfFont, entry.value['voucher_number']?.toString() ?? '', center: true),
-                _cell(_regularPdfFont, entry.value['original_document_number']?.toString() ?? '', center: true),
-                _cell(_regularPdfFont, _rial(entry.value['original_amount_rial']), center: true),
-                _cell(_regularPdfFont, _rial(entry.value['corrected_amount_rial']), center: true),
-                _cell(_regularPdfFont, _rial(entry.value['difference_rial']), center: true),
+                _cell(_boldPdfFont, entry.value['voucher_number']?.toString() ?? '', center: true),
+                _cell(_boldPdfFont, entry.value['original_document_number']?.toString() ?? '', center: true),
+                _cell(_boldPdfFont, _rial(entry.value['original_amount_rial']), center: true),
+                _cell(_boldPdfFont, _rial(entry.value['corrected_amount_rial']), center: true),
+                _cell(_boldPdfFont, _rial(entry.value['difference_rial']), center: true),
               ])),
             ]),
           pw.SizedBox(height: 5),
@@ -643,9 +643,9 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
   pw.TableRow _summaryRow(ShapedFont font, String a, String b, String c, String d) =>
     pw.TableRow(children: [
       _cell(_boldPdfFont, a, fill: const PdfColor.fromInt(0xFFE8D8C9)),
-      _cell(_regularPdfFont, b, center: true),
+      _cell(_boldPdfFont, b, center: true),
       _cell(_boldPdfFont, c, fill: const PdfColor.fromInt(0xFFE8D8C9)),
-      _cell(_regularPdfFont, d, center: true),
+      _cell(_boldPdfFont, d, center: true),
     ]);
 
   pw.Widget _cell(ShapedFont font, String value, {bool center = false, PdfColor? fill}) =>
@@ -653,7 +653,9 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
       color: fill,
       alignment: center ? pw.Alignment.center : pw.Alignment.centerRight,
       padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 7),
-      child: _pdfText(value, size: 9, bold: true, align: center ? ShapedTextAlign.center : ShapedTextAlign.start));
+      child: ShapedText(value, style: ShapedTextStyle(font: font, fontSize: 9,
+        color: _ink, direction: ShapedTextDirection.rightToLeft,
+        align: center ? ShapedTextAlign.center : ShapedTextAlign.start)));
 
   pw.Widget _signature(ShapedFont font, String title, Uint8List? signature) => pw.Container(
     width: 150, height: 76, alignment: pw.Alignment.topCenter,
