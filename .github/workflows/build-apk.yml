@@ -40,13 +40,21 @@ jobs:
             echo "Android app Gradle file not found" >&2
             exit 1
           fi
-      - name: Download Persian Vazirmatn font
+      - name: Download Persian Vazirmatn fonts
         run: |
           mkdir -p fonts
           curl --fail --location --retry 3 \
             "https://raw.githubusercontent.com/google/fonts/main/ofl/vazirmatn/Vazirmatn%5Bwght%5D.ttf" \
             --output "fonts/Vazirmatn[wght].ttf"
+          curl --fail --location --retry 3 \
+            "https://fonts.gstatic.com/s/vazirmatn/v16/Dxx78j6PP2D_kU2muijPEe1n2vVbfJRklWgzOReZ72DF_QY.ttf" \
+            --output "fonts/Vazirmatn-Regular.ttf"
+          curl --fail --location --retry 3 \
+            "https://fonts.gstatic.com/s/vazirmatn/v16/Dxx78j6PP2D_kU2muijPEe1n2vVbfJRklY80OReZ72DF_QY.ttf" \
+            --output "fonts/Vazirmatn-Bold.ttf"
           test -s "fonts/Vazirmatn[wght].ttf"
+          test -s "fonts/Vazirmatn-Regular.ttf"
+          test -s "fonts/Vazirmatn-Bold.ttf"
       - name: Install dependencies
         run: flutter pub get
       - name: Analyze application source
