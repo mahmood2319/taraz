@@ -1371,6 +1371,7 @@ class _PettyCashPeriodDetailPageState extends State<PettyCashPeriodDetailPage> {
         const Text('مبلغ صحیح را وارد کنید. اثر اختلاف در تنخواه فعال ثبت می‌شود و گزارش دوره بسته تغییر نمی‌کند.'),
         const SizedBox(height: 10),
         TextField(controller: amount, keyboardType: TextInputType.number,
+          inputFormatters: [_AmountInputFormatter()],
           decoration: const InputDecoration(labelText: 'مبلغ صحیح (ریال)')),
         const SizedBox(height: 10),
         TextField(controller: reason, maxLines: 2, decoration: const InputDecoration(labelText: 'دلیل سند اصلاحی')),
@@ -1385,11 +1386,20 @@ class _PettyCashPeriodDetailPageState extends State<PettyCashPeriodDetailPage> {
       final newAmount = int.tryParse(_digitsOnly(amount.text));
       if (newAmount == null) throw StateError('مبلغ صحیح را وارد کنید.');
       final oldAmount = (expense['amount_rial'] as num).toInt();
+      final expenseId = (expense['id'] as num).toInt();
+      final sourcePeriodId = (expense['period_id'] as num).toInt();
+      final priorVouchers = await AppDatabase.instance.correctionVouchersForPeriod(
+        sourcePeriodId, sourcePeriod: true);
+      final priorForExpense = priorVouchers.where(
+        (voucher) => (voucher['expense_id'] as num).toInt() == expenseId).toList();
+      final previousCorrectedAmount = priorForExpense.isEmpty
+          ? oldAmount
+          : (priorForExpense.last['corrected_amount_rial'] as num).toInt();
       final voucherNumber = await AppDatabase.instance.correctClosedPeriodExpense(
-        expenseId: (expense['id'] as num).toInt(),
+        expenseId: expenseId,
         correctedAmountRial: newAmount, reason: reason.text);
       _reload();
-      final difference = newAmount - oldAmount;
+      final difference = newAmount - previousCorrectedAmount;
       final differenceText = difference == 0
           ? 'بدون اختلاف مبلغ'
           : 'اختلاف: ${_formatRialArchive(difference.abs())} ریال (${difference > 0 ? 'افزایش هزینه' : 'کاهش هزینه'})';
