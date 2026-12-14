@@ -314,7 +314,10 @@ class _DashboardPageState extends State<DashboardPage> {
     try {
       await db.closeCurrentPettyCashPeriod();
       if (mounted) setState(() => _dashboardFuture = _loadDashboard());
-      await _printClosedPeriod(report);
+      // Reload the finalized record so the PDF uses the real closing timestamp
+      // and the exact saved closing balance, not the pre-close preview snapshot.
+      final finalizedReport = await db.pettyCashPeriodDetails((report['id'] as num).toInt());
+      await _printClosedPeriod(finalizedReport);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('بستن تنخواه انجام نشد: $e')));
     }
@@ -527,7 +530,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
           children: [
             _summaryRow(font, 'مانده تنخواه قبل', _rial(carry), 'دریافتی این تنخواه', _rial(received)),
             _summaryRow(font, 'موجودی این تنخواه', _rial(opening + received), 'جمع هزینه‌ها', _rial(total)),
-            _summaryRow(font, 'مانده صندوق', _rial(closing), 'تعداد اسناد', _persianDigits(expenses.length.toString())),
+            _summaryRow(font, 'مانده صندوق در تاریخ ${_date(report['closed_at'])}', _rial(closing), 'تعداد اسناد', _persianDigits(expenses.length.toString())),
           ]),
         pw.SizedBox(height: 14),
         pw.Text('ریز هزینه‌ها', style: pw.TextStyle(font: font, fontSize: 12, fontWeight: pw.FontWeight.bold, color: _ink)),
