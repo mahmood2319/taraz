@@ -749,7 +749,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
             pw.TableRow(decoration: const pw.BoxDecoration(color: _pale), children: [
               _cell(_boldPdfFont, _rial(total), center: true, fill: _pale),
               _cell(_boldPdfFont, _persianDigits(expenses.length.toString()), center: true, fill: _pale),
-              _cell(_boldPdfFont, 'جمع کل پس از اصلاحات', fill: _pale),
+              _cell(_boldPdfFont, 'جمع هزینه‌های ثبت‌شده', fill: _pale),
               _cell(_boldPdfFont, '', center: true, fill: _pale),
             ]),
           ]),
@@ -791,7 +791,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
           padding: const pw.EdgeInsets.all(10),
           decoration: pw.BoxDecoration(color: _pale, borderRadius: pw.BorderRadius.circular(6)),
           child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-            _pdfText('جمع کل هزینه‌ها: ${_rial(total)} ریال', size: 11, bold: true),
+            _pdfText('جمع هزینه‌های ثبت‌شده: ${_rial(total)} ریال', size: 11, bold: true),
             _pdfText('مانده نهایی: ${_rial(closing)} ریال', size: 11, bold: true, color: _ink),
           ])),
         pw.SizedBox(height: 28),
@@ -1789,7 +1789,7 @@ class _DashboardData {
 
 Widget _summaryLine(String label, String value, {bool emphasize = false}) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 5),
-  child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+  child: Row(textDirection: TextDirection.rtl, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
     Text(label, style: TextStyle(fontWeight: emphasize ? FontWeight.w800 : FontWeight.normal)),
     Text('$value ریال', style: TextStyle(fontWeight: FontWeight.w800,
       color: emphasize ? Colors.green.shade700 : const Color(0xFF34464A))),
