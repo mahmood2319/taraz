@@ -45,6 +45,22 @@ class TarazBackupService {
     return file;
   }
 
+  Future<void> ensureDailySnapshot() async {
+    try {
+      final dir = await _backupDirectory();
+      final snapshots = dir.listSync().whereType<File>()
+          .where((f) => p.basename(f.path).startsWith('automatic_') && f.path.endsWith('.sqlite'))
+          .toList()
+        ..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+      if (snapshots.isEmpty ||
+          DateTime.now().difference(snapshots.first.lastModifiedSync()) >= const Duration(hours: 24)) {
+        await _makePrivateSnapshot();
+      }
+    } catch (_) {
+      // A failed background snapshot must never block app launch or normal work.
+    }
+  }
+
   Future<File> createEncryptedBackup(String password) async {
     _validatePassword(password);
     await _makePrivateSnapshot();
