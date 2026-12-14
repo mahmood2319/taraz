@@ -451,7 +451,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
   String _rial(Object? value) {
     final n = (value as num?)?.toInt() ?? 0;
     final grouped = n.abs().toString().replaceAllMapped(
-      RegExp(r'\\B(?=(\\d{3})+(?!\\d))'), (m) => '٬');
+      RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => '٬');
     return _persianDigits('${n < 0 ? '−' : ''}$grouped');
   }
 
@@ -504,7 +504,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
         padding: const pw.EdgeInsets.only(top: 8),
         decoration: const pw.BoxDecoration(
           border: pw.Border(top: pw.BorderSide(color: PdfColors.grey300))),
-        child: pw.Text('صفحه ${ctx.pageNumber} از ${ctx.pagesCount}',
+        child: pw.Text('صفحه ${_persianDigits(ctx.pageNumber.toString())} از ${_persianDigits(ctx.pagesCount.toString())}',
           style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.grey700))),
       build: (ctx) => [
         pw.SizedBox(height: 12),
@@ -539,7 +539,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
             _summaryRow(font, 'مانده صندوق در تاریخ ${_date(report['closed_at'])}', _rial(closing), 'تعداد اسناد', _persianDigits(expenses.length.toString())),
           ]),
         pw.SizedBox(height: 14),
-        pw.Text('ریز هزینه‌ها', style: pw.TextStyle(font: font, fontSize: 12, fontWeight: pw.FontWeight.bold, color: _ink)),
+        pw.Text('ریز هزینه‌ها', style: pw.TextStyle(font: font, fontSize: 12, fontWeight: pw.FontWeight.bold, color: _copper)),
         pw.SizedBox(height: 6),
         pw.Table(
           border: pw.TableBorder.all(color: PdfColors.grey300, width: .5),
@@ -558,7 +558,9 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
                   child: pw.Text(v, textAlign: pw.TextAlign.center,
                     style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.white,
                       fontWeight: pw.FontWeight.bold)))).toList()),
-            ...expenseGroups.asMap().entries.map((entry) => pw.TableRow(children: [
+            ...expenseGroups.asMap().entries.map((entry) => pw.TableRow(
+              decoration: pw.BoxDecoration(color: entry.key.isEven ? PdfColors.white : const PdfColor.fromInt(0xFFFAF6F1)),
+              children: [
               _cell(font, _rial(entry.value.value['total']), center: true),
               _cell(font, _persianDigits(entry.value.value['count'].toString()), center: true),
               _cell(font, entry.value.key),
@@ -592,12 +594,15 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
                     child: pw.Text(v, textAlign: pw.TextAlign.center,
                       style: pw.TextStyle(font: font, fontSize: 7, color: PdfColors.white,
                         fontWeight: pw.FontWeight.bold)))).toList()),
-              ...corrections.map((v) => pw.TableRow(children: [
+              ...corrections.asMap().entries.map((entry) => pw.TableRow(
+                decoration: pw.BoxDecoration(color: entry.key.isEven ? PdfColors.white : const PdfColor.fromInt(0xFFFAF6F1)),
+                children: [
+                _cell(font, entry.value['voucher_number']?.toString() ?? '', center: true),
                 _cell(font, v['voucher_number']?.toString() ?? '', center: true),
-                _cell(font, v['original_document_number']?.toString() ?? '', center: true),
-                _cell(font, _rial(v['original_amount_rial']), center: true),
-                _cell(font, _rial(v['corrected_amount_rial']), center: true),
-                _cell(font, _rial(v['difference_rial']), center: true),
+                _cell(font, entry.value['original_document_number']?.toString() ?? '', center: true),
+                _cell(font, _rial(entry.value['original_amount_rial']), center: true),
+                _cell(font, _rial(entry.value['corrected_amount_rial']), center: true),
+                _cell(font, _rial(entry.value['difference_rial']), center: true),
               ])),
             ]),
           pw.SizedBox(height: 5),
@@ -628,14 +633,21 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
 
   pw.TableRow _summaryRow(pw.Font font, String a, String b, String c, String d) =>
     pw.TableRow(children: [
-      _cell(font, a, fill: _pale), _cell(font, b, center: true),
-      _cell(font, c, fill: _pale), _cell(font, d, center: true),
+      _cell(font, a, fill: const PdfColor.fromInt(0xFFE8D8C9)),
+      _cell(font, b, center: true),
+      _cell(font, c, fill: const PdfColor.fromInt(0xFFE8D8C9)),
+      _cell(font, d, center: true),
     ]);
 
   pw.Widget _cell(pw.Font font, String value, {bool center = false, PdfColor? fill}) =>
-    pw.Container(color: fill, padding: const pw.EdgeInsets.all(6),
-      child: pw.Text(value, textAlign: center ? pw.TextAlign.center : pw.TextAlign.right,
-        style: pw.TextStyle(font: font, fontSize: 8)));
+    pw.Container(
+      color: fill,
+      alignment: center ? pw.Alignment.center : pw.Alignment.centerRight,
+      padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+      child: pw.Text(value,
+        textDirection: pw.TextDirection.rtl,
+        textAlign: center ? pw.TextAlign.center : pw.TextAlign.right,
+        style: pw.TextStyle(font: font, fontSize: 8, color: _ink)));
 
   pw.Widget _signature(pw.Font font, String title, Uint8List? signature) => pw.Container(
     width: 150, height: 76, alignment: pw.Alignment.topCenter,
