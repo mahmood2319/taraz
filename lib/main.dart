@@ -8,6 +8,7 @@ import 'package:printing/printing.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'data/app_database.dart';
+import 'backup_restore.dart';
 
 String _toLatinDigits(String value) {
   const persian = '۰۱۲۳۴۵۶۷۸۹';
@@ -339,8 +340,10 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('تراز', style: TextStyle(fontWeight: FontWeight.w800)),
-        actions: [IconButton(tooltip: 'تنظیمات', onPressed: () {},
-          icon: const Icon(Icons.settings_outlined))]),
+        actions: [IconButton(tooltip: 'پشتیبان‌گیری و بازیابی',
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => const BackupRestorePage())),
+          icon: const Icon(Icons.backup_outlined))]),
       body: SafeArea(child: FutureBuilder<_DashboardData>(
         future: _dashboardFuture,
         builder: (context, snapshot) {
