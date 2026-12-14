@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -198,6 +199,42 @@ class AppDatabase {
     );
   }
 
+
+  static const int schemaVersion = _databaseVersion;
+
+  Future<String> databaseFilePath() async {
+    final dbPath = await getDatabasesPath();
+    return p.join(dbPath, _databaseName);
+  }
+
+  /// Creates a transactionally consistent SQLite snapshot, including WAL data.
+  Future<void> createConsistentSnapshot(String destinationPath) async {
+    final db = await database;
+    await db.rawQuery('PRAGMA wal_checkpoint(FULL)');
+    final escaped = destinationPath.replaceAll("'", "''");
+    await db.execute("VACUUM INTO '$escaped'");
+  }
+
+  /// Replace the live database only after the caller has validated the backup
+  /// and created a safety snapshot of the current database.
+  Future<void> restoreDatabaseFrom(String sourcePath) async {
+    final source = File(sourcePath);
+    if (!await source.exists() || await source.length() == 0) {
+      throw StateError('فایل پشتیبان معتبر نیست یا خالی است.');
+    }
+    final db = await database;
+    await db.rawQuery('PRAGMA wal_checkpoint(FULL)');
+    await db.close();
+    final targetPath = await databaseFilePath();
+    for (final suffix in ['', '-wal', '-shm']) {
+      final file = File('$targetPath$suffix');
+      if (await file.exists()) await file.delete();
+    }
+    await source.copy(targetPath);
+    // Re-open immediately to verify SQLite can read the restored database.
+    final restored = await database;
+    await restored.rawQuery('PRAGMA quick_check');
+  }
 
   Future<List<Map<String, Object?>>> allExpenseCategories() async {
     final db = await database;
