@@ -644,6 +644,8 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
     _regularPdfFont = ShapedFont.fromBytes(regularData.buffer.asUint8List(regularData.offsetInBytes, regularData.lengthInBytes), name: 'Vazirmatn Regular');
     _boldPdfFont = ShapedFont.fromBytes(boldData.buffer.asUint8List(boldData.offsetInBytes, boldData.lengthInBytes), name: 'Vazirmatn Bold');
     final pdf = pw.Document();
+    // Compact A5 layout reduces vertical use so signatures fit on the first page when content allows.
+    final compact = format.width <= PdfPageFormat.a5.width + 1;
     final report = widget.report;
     final expenses = (report['expenses'] as List).cast<Map<String, Object?>>();
     final corrections = (report['effect_correction_vouchers'] as List? ?? [])
@@ -667,13 +669,13 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
     pdf.addPage(pw.MultiPage(
       pageFormat: format,
       textDirection: pw.TextDirection.rtl,
-      margin: const pw.EdgeInsets.fromLTRB(30, 34, 30, 38),
+      margin: compact ? const pw.EdgeInsets.fromLTRB(18, 18, 18, 22) : const pw.EdgeInsets.fromLTRB(30, 34, 30, 38),
       header: (ctx) => pw.Container(
-        padding: const pw.EdgeInsets.only(bottom: 9),
+        padding: pw.EdgeInsets.only(bottom: compact ? 5 : 9),
         decoration: const pw.BoxDecoration(
           border: pw.Border(bottom: pw.BorderSide(color: _copper, width: 1.4))),
         child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
-          _pdfText('تنخواه نشر ماهی', size: 21, bold: true, color: _ink, align: ShapedTextAlign.center),
+          _pdfText('تنخواه نشر ماهی', size: compact ? 18 : 21, bold: true, color: _ink, align: ShapedTextAlign.center),
         ])),
       footer: (ctx) => pw.Container(
         alignment: pw.Alignment.center,
@@ -682,9 +684,9 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
           border: pw.Border(top: pw.BorderSide(color: PdfColors.grey300))),
         child: _pdfText('صفحه ${_persianDigits(ctx.pageNumber.toString())} از ${_persianDigits(ctx.pagesCount.toString())}', size: 9, color: PdfColors.grey800, align: ShapedTextAlign.center)),
       build: (ctx) => [
-        pw.SizedBox(height: 12),
+        pw.SizedBox(height: compact ? 5 : 12),
         pw.Container(
-          padding: const pw.EdgeInsets.all(10),
+          padding: pw.EdgeInsets.all(compact ? 6 : 10),
           decoration: pw.BoxDecoration(
             color: _pale, borderRadius: pw.BorderRadius.circular(7),
             border: pw.Border.all(color: PdfColors.grey300)),
@@ -701,7 +703,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
               _pdfText(_date(report['closed_at']), size: 10, bold: true),
             ]),
           ])),
-        pw.SizedBox(height: 10),
+        pw.SizedBox(height: compact ? 5 : 10),
         pw.Table(
           border: pw.TableBorder.all(color: PdfColors.grey300, width: .6),
           columnWidths: {
@@ -713,9 +715,9 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
             _summaryRow(_regularPdfFont, 'موجودی این تنخواه', _rial(opening + received), 'جمع هزینه‌ها', _rial(total)),
             _summaryRow(_regularPdfFont, 'مانده صندوق در تاریخ ${_date(report['closed_at'])}', _rial(closing), 'تعداد اسناد', _persianDigits(expenses.length.toString())),
           ]),
-        pw.SizedBox(height: 14),
+        pw.SizedBox(height: compact ? 7 : 14),
         _pdfText('ریز هزینه‌ها', size: 13, bold: true, color: _copper),
-        pw.SizedBox(height: 6),
+        pw.SizedBox(height: compact ? 3 : 6),
         pw.Table(
           border: pw.TableBorder.all(color: PdfColors.grey300, width: .5),
           // PDF tables keep physical column order independent of RTL text direction.
@@ -794,7 +796,7 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
             _pdfText('جمع هزینه‌های ثبت‌شده: ${_rial(total)} ریال', size: 11, bold: true),
             _pdfText('مانده نهایی: ${_rial(closing)} ریال', size: 11, bold: true, color: _ink),
           ])),
-        pw.SizedBox(height: 28),
+        pw.SizedBox(height: compact ? 8 : 28),
         pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceAround, children: [
           _signature(_regularPdfFont, 'تأیید مدیر واحد', null),
           _signature(_regularPdfFont, 'نام و امضای تنخواه‌دار', _signaturePng),
@@ -824,17 +826,21 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
         color: _ink, direction: ShapedTextDirection.rightToLeft,
         align: center ? ShapedTextAlign.center : ShapedTextAlign.start)));
 
-  pw.Widget _signature(ShapedFont font, String title, Uint8List? signature) => pw.Container(
-    width: 150, height: 76, alignment: pw.Alignment.topCenter,
-    child: pw.Column(children: [
-      _pdfText(title, size: 10, bold: true),
-      pw.SizedBox(height: 3),
-      if (signature != null)
-        pw.SizedBox(height: 42, child: pw.Image(pw.MemoryImage(signature), fit: pw.BoxFit.contain))
-      else
-        pw.SizedBox(height: 42),
-      pw.Container(height: .5, color: PdfColors.grey500),
-    ]));
+  pw.Widget _signature(ShapedFont font, String title, Uint8List? signature) {
+    final compact = _selectedFormat.width <= PdfPageFormat.a5.width + 1;
+    final imageHeight = compact ? 30.0 : 42.0;
+    return pw.Container(
+      width: 150, height: compact ? 56 : 76, alignment: pw.Alignment.topCenter,
+      child: pw.Column(children: [
+        _pdfText(title, size: compact ? 9 : 10, bold: true),
+        pw.SizedBox(height: 2),
+        if (signature != null)
+          pw.SizedBox(height: imageHeight, child: pw.Image(pw.MemoryImage(signature), fit: pw.BoxFit.contain))
+        else
+          pw.SizedBox(height: imageHeight),
+        pw.Container(height: .5, color: PdfColors.grey500),
+      ]));
+  }
 
   Future<void> _openSignaturePad() async {
     var points = <Offset?>[];
