@@ -5,7 +5,7 @@ class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
   static const _databaseName = 'taraz.db';
-  static const _databaseVersion = 3;
+  static const _databaseVersion = 4;
 
   static const categories = <String>[
     'اینترنت','بسته بندی - خرید پاکت و اقلام بسته بندی','پذیرایی',
@@ -58,6 +58,59 @@ class AppDatabase {
             id INTEGER PRIMARY KEY AUTOINCREMENT, expense_id INTEGER NOT NULL, period_id INTEGER NOT NULL,
             action TEXT NOT NULL, old_amount_rial INTEGER, new_amount_rial INTEGER,
             old_description TEXT, new_description TEXT, reason TEXT, created_at TEXT NOT NULL)''');
+        }
+        if (oldVersion < 4) {
+          await db.execute('''CREATE TABLE expense_correction_vouchers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            voucher_number TEXT NOT NULL UNIQUE,
+            expense_id INTEGER NOT NULL,
+            source_period_id INTEGER NOT NULL,
+            effect_period_id INTEGER NOT NULL,
+            movement_id INTEGER,
+            original_document_number TEXT NOT NULL,
+            original_amount_rial INTEGER NOT NULL,
+            corrected_amount_rial INTEGER NOT NULL,
+            difference_rial INTEGER NOT NULL,
+            reason TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(expense_id) REFERENCES expenses(id),
+            FOREIGN KEY(source_period_id) REFERENCES petty_cash_periods(id),
+            FOREIGN KEY(effect_period_id) REFERENCES petty_cash_periods(id),
+            FOREIGN KEY(movement_id) REFERENCES cash_movements(id)
+          )''');
+          // Preserve corrections created by earlier builds. Their original closed
+          // expenses remain unchanged; this migration only creates the missing vouchers.
+          final legacyCorrections = await db.query('expense_audit_log',
+            where: "action = 'closed_period_correction'", orderBy: 'id ASC');
+          var sequence = 0;
+          for (final audit in legacyCorrections) {
+            final expenseId = (audit['expense_id'] as num).toInt();
+            final sourceId = (audit['period_id'] as num).toInt();
+            final oldAmount = (audit['old_amount_rial'] as num?)?.toInt() ?? 0;
+            final newAmount = (audit['new_amount_rial'] as num?)?.toInt() ?? oldAmount;
+            final createdAt = audit['created_at'] as String;
+            final movements = await db.query('cash_movements',
+              where: "movement_type = 'adjustment' AND reference_type = 'closed_expense_correction' AND reference_id = ? AND created_at = ?",
+              whereArgs: [expenseId, createdAt], limit: 1);
+            final laterPeriods = await db.query('petty_cash_periods',
+              where: 'id > ?', whereArgs: [sourceId], orderBy: 'id ASC', limit: 1);
+            if (laterPeriods.isEmpty) continue;
+            final expenseRows = await db.query('expenses',
+              columns: ['document_number'], where: 'id = ?', whereArgs: [expenseId], limit: 1);
+            if (expenseRows.isEmpty) continue;
+            sequence++;
+            await db.insert('expense_correction_vouchers', {
+              'voucher_number': 'E-${sequence.toString().padLeft(6, '0')}',
+              'expense_id': expenseId, 'source_period_id': sourceId,
+              'effect_period_id': laterPeriods.first['id'],
+              'movement_id': movements.isEmpty ? null : movements.first['id'],
+              'original_document_number': expenseRows.first['document_number'],
+              'original_amount_rial': oldAmount, 'corrected_amount_rial': newAmount,
+              'difference_rial': newAmount - oldAmount,
+              'reason': (audit['reason'] as String?) ?? 'اصلاح ثبت‌شده در نسخه قبلی',
+              'created_at': createdAt,
+            });
+          }
         }
       },
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
@@ -322,13 +375,13 @@ class AppDatabase {
     });
   }
 
-  Future<void> correctClosedPeriodExpense({
+  Future<String> correctClosedPeriodExpense({
     required int expenseId, required int correctedAmountRial, required String reason,
   }) async {
     if (correctedAmountRial <= 0) throw ArgumentError('مبلغ اصلاح‌شده باید بیشتر از صفر باشد.');
     if (reason.trim().isEmpty) throw ArgumentError('دلیل سند اصلاحی را وارد کنید.');
     final db = await database;
-    await db.transaction((txn) async {
+    return db.transaction<String>((txn) async {
       final rows = await txn.query('expenses', where: 'id=? AND is_deleted=0', whereArgs: [expenseId], limit: 1);
       if (rows.isEmpty) throw StateError('سند هزینه پیدا نشد.');
       final old = rows.first;
@@ -347,8 +400,9 @@ class AppDatabase {
         final balance = (active['opening_balance_rial'] as num).toInt() + (netRows.first['net'] as num).toInt();
         if (delta > balance) throw StateError('موجودی تنخواه فعال برای این اصلاح کافی نیست.');
       }
+      int? movementId;
       if (delta != 0) {
-        await txn.insert('cash_movements', {
+        movementId = await txn.insert('cash_movements', {
           'movement_type': 'adjustment', 'amount_rial': delta.abs(), 'direction': delta > 0 ? -1 : 1,
           'occurred_at': now, 'period_id': activeId, 'reference_type': 'closed_expense_correction',
           'reference_id': expenseId,
@@ -356,13 +410,33 @@ class AppDatabase {
           'created_at': now,
         });
       }
+      final sequenceRows = await txn.rawQuery(
+        "SELECT COALESCE(MAX(id), 0) + 1 AS next_number FROM expense_correction_vouchers");
+      final sequence = (sequenceRows.first['next_number'] as num).toInt();
+      final voucherNumber = 'E-${sequence.toString().padLeft(6, '0')}';
+      await txn.insert('expense_correction_vouchers', {
+        'voucher_number': voucherNumber, 'expense_id': expenseId,
+        'source_period_id': sourceId, 'effect_period_id': activeId,
+        'movement_id': movementId, 'original_document_number': old['document_number'],
+        'original_amount_rial': oldAmount, 'corrected_amount_rial': correctedAmountRial,
+        'difference_rial': delta, 'reason': reason.trim(), 'created_at': now,
+      });
       await txn.insert('expense_audit_log', {
         'expense_id': expenseId, 'period_id': sourceId, 'action': 'closed_period_correction',
         'old_amount_rial': oldAmount, 'new_amount_rial': correctedAmountRial,
         'old_description': old['description'], 'new_description': old['description'],
         'reason': reason.trim(), 'created_at': now,
       });
+      return voucherNumber;
     });
+  }
+
+  Future<List<Map<String, Object?>>> correctionVouchersForPeriod(
+      int periodId, {required bool sourcePeriod}) async {
+    final db = await database;
+    final column = sourcePeriod ? 'source_period_id' : 'effect_period_id';
+    return db.query('expense_correction_vouchers',
+      where: '$column = ?', whereArgs: [periodId], orderBy: 'id ASC');
   }
 
   Future<List<Map<String, Object?>>> pettyCashPeriodHistory() async {
