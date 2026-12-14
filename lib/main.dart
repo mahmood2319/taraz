@@ -460,6 +460,14 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
     final expenses = (report['expenses'] as List).cast<Map<String, Object?>>();
     final corrections = (report['effect_correction_vouchers'] as List? ?? [])
         .cast<Map<String, Object?>>();
+    final groupedExpenses = <String, Map<String, int>>{};
+    for (final expense in expenses) {
+      final category = expense['category_name']?.toString() ?? 'سایر';
+      final group = groupedExpenses.putIfAbsent(category, () => {'count': 0, 'total': 0});
+      group['count'] = group['count']! + 1;
+      group['total'] = group['total']! + (expense['amount_rial'] as num).toInt();
+    }
+    final expenseGroups = groupedExpenses.entries.toList();
     final number = _persianDigits(report['period_number'].toString());
     final carry = (report['carry_forward_rial'] as num?)?.toInt() ?? 0;
     final received = (report['new_recharge_rial'] as num?)?.toInt() ?? 0;
@@ -502,8 +510,11 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
               pw.Text(number, style: pw.TextStyle(font: font, fontSize: 12, fontWeight: pw.FontWeight.bold)),
             ]),
             pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              pw.Text('تاریخ گزارش', style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.grey700)),
-              pw.Text(_date(DateTime.now().toIso8601String()), style: pw.TextStyle(font: font, fontSize: 10)),
+              pw.Text('تاریخ دریافت / شروع تنخواه', style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.grey700)),
+              pw.Text(_date(report['opened_at']), style: pw.TextStyle(font: font, fontSize: 9)),
+              pw.SizedBox(height: 3),
+              pw.Text('تاریخ بستن تنخواه', style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.grey700)),
+              pw.Text(_date(report['closed_at']), style: pw.TextStyle(font: font, fontSize: 9)),
             ]),
           ])),
         pw.SizedBox(height: 10),
@@ -524,26 +535,30 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
         pw.Table(
           border: pw.TableBorder.all(color: PdfColors.grey300, width: .5),
           columnWidths: {
-            0: const pw.FixedColumnWidth(27), 1: const pw.FlexColumnWidth(1.2),
-            2: const pw.FlexColumnWidth(2.4), 3: const pw.FlexColumnWidth(1.15),
-            4: const pw.FlexColumnWidth(1.35),
+            0: const pw.FixedColumnWidth(28),
+            1: const pw.FlexColumnWidth(2.0),
+            2: const pw.FlexColumnWidth(1.0),
+            3: const pw.FlexColumnWidth(1.5),
           },
           children: [
             pw.TableRow(repeat: true, decoration: const pw.BoxDecoration(color: _ink),
-              children: ['ردیف','تاریخ','نوع هزینه','شرح','مبلغ (ریال)'].map((v) =>
+              children: ['ردیف', 'نوع هزینه', 'تعداد فاکتور', 'جمع هزینه‌ها (ریال)'].map((v) =>
                 pw.Padding(padding: const pw.EdgeInsets.all(6),
                   child: pw.Text(v, textAlign: pw.TextAlign.center,
-                    style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.white, fontWeight: pw.FontWeight.bold)))).toList()),
-            ...expenses.asMap().entries.map((entry) {
-              final e = entry.value;
-              return pw.TableRow(children: [
-                _cell(font, _persianDigits((entry.key + 1).toString()), center: true),
-                _cell(font, _date(e['expense_date']), center: true),
-                _cell(font, e['category_name']?.toString() ?? ''),
-                _cell(font, e['description']?.toString() ?? ''),
-                _cell(font, _rial(e['amount_rial']), center: true),
-              ]);
-            }),
+                    style: pw.TextStyle(font: font, fontSize: 8, color: PdfColors.white,
+                      fontWeight: pw.FontWeight.bold)))).toList()),
+            ...expenseGroups.asMap().entries.map((entry) => pw.TableRow(children: [
+              _cell(font, _persianDigits((entry.key + 1).toString()), center: true),
+              _cell(font, entry.value.key),
+              _cell(font, _persianDigits(entry.value.value['count'].toString()), center: true),
+              _cell(font, _rial(entry.value.value['total']), center: true),
+            ])),
+            pw.TableRow(decoration: const pw.BoxDecoration(color: _pale), children: [
+              _cell(font, '', center: true, fill: _pale),
+              _cell(font, 'جمع کل', fill: _pale),
+              _cell(font, _persianDigits(expenses.length.toString()), center: true, fill: _pale),
+              _cell(font, _rial(total), center: true, fill: _pale),
+            ]),
           ]),
         if (corrections.isNotEmpty) ...[
           pw.SizedBox(height: 14),
