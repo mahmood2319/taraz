@@ -1,4 +1,5 @@
 name: Build Taraz APK
+# Dedicated branch includes Persian PDF shaping, correction totals, and launcher branding.
 
 on:
   push:
