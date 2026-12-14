@@ -141,6 +141,24 @@ class AppDatabase {
           id INTEGER PRIMARY KEY AUTOINCREMENT, expense_id INTEGER NOT NULL, period_id INTEGER NOT NULL,
           action TEXT NOT NULL, old_amount_rial INTEGER, new_amount_rial INTEGER,
           old_description TEXT, new_description TEXT, reason TEXT, created_at TEXT NOT NULL)''');
+        await db.execute('''CREATE TABLE expense_correction_vouchers (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          voucher_number TEXT NOT NULL UNIQUE,
+          expense_id INTEGER NOT NULL,
+          source_period_id INTEGER NOT NULL,
+          effect_period_id INTEGER NOT NULL,
+          movement_id INTEGER,
+          original_document_number TEXT NOT NULL,
+          original_amount_rial INTEGER NOT NULL,
+          corrected_amount_rial INTEGER NOT NULL,
+          difference_rial INTEGER NOT NULL,
+          reason TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          FOREIGN KEY(expense_id) REFERENCES expenses(id),
+          FOREIGN KEY(source_period_id) REFERENCES petty_cash_periods(id),
+          FOREIGN KEY(effect_period_id) REFERENCES petty_cash_periods(id),
+          FOREIGN KEY(movement_id) REFERENCES cash_movements(id)
+        )''');
         await db.execute('''CREATE TABLE petty_cash_periods (
           id INTEGER PRIMARY KEY AUTOINCREMENT, period_number TEXT NOT NULL UNIQUE,
           opened_at TEXT NOT NULL, closed_at TEXT, opening_balance_rial INTEGER NOT NULL,
@@ -463,7 +481,13 @@ class AppDatabase {
       SELECT COALESCE(SUM(amount_rial*direction),0) AS net
       FROM cash_movements WHERE period_id=?
     """, [periodId]);
+    final sourceCorrections = await db.query('expense_correction_vouchers',
+      where: 'source_period_id = ?', whereArgs: [periodId], orderBy: 'id ASC');
+    final effectCorrections = await db.query('expense_correction_vouchers',
+      where: 'effect_period_id = ?', whereArgs: [periodId], orderBy: 'id ASC');
     result['expenses'] = expenses;
+    result['correction_vouchers'] = sourceCorrections;
+    result['effect_correction_vouchers'] = effectCorrections;
     result['expense_total_rial'] = expenses.fold<int>(0, (sum, e) => sum + (e['amount_rial'] as num).toInt());
     result['current_balance_rial'] = (result['opening_balance_rial'] as num).toInt() + (totals.first['net'] as num).toInt();
     return result;
@@ -541,7 +565,10 @@ class AppDatabase {
     final summary = await activePeriodSummary();
     final db = await database;
     final expenses = await db.rawQuery("""SELECT e.*, c.name AS category_name FROM expenses e JOIN expense_categories c ON c.id=e.category_id WHERE e.period_id=? AND e.is_deleted=0 ORDER BY e.expense_date, e.id""", [summary['id']]);
+    final corrections = await db.query('expense_correction_vouchers',
+      where: 'effect_period_id = ?', whereArgs: [summary['id']], orderBy: 'id ASC');
     summary['expenses'] = expenses;
+    summary['effect_correction_vouchers'] = corrections;
     return summary;
   }
 
