@@ -15,7 +15,8 @@ dependencies:
   path: ^1.9.1
   intl: ^0.20.2
   shamsi_date: ^1.0.2
-  pdf: ^3.11.3
+  pdf: ^3.13.0
+  pdf_text_shaper: ^1.1.1
   printing: ^5.14.2
   cryptography: ^2.7.0
   file_picker: ^10.3.10
@@ -29,6 +30,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - fonts/Vazirmatn-Regular.ttf
+    - fonts/Vazirmatn-Bold.ttf
   fonts:
     - family: Vazirmatn
       fonts:
