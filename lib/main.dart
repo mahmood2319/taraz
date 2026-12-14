@@ -458,6 +458,8 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
     final pdf = pw.Document(theme: pw.ThemeData.withFont(base: font, bold: font));
     final report = widget.report;
     final expenses = (report['expenses'] as List).cast<Map<String, Object?>>();
+    final corrections = (report['effect_correction_vouchers'] as List? ?? [])
+        .cast<Map<String, Object?>>();
     final number = _persianDigits(report['period_number'].toString());
     final carry = (report['carry_forward_rial'] as num?)?.toInt() ?? 0;
     final received = (report['new_recharge_rial'] as num?)?.toInt() ?? 0;
@@ -543,6 +545,41 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
               ]);
             }),
           ]),
+        if (corrections.isNotEmpty) ...[
+          pw.SizedBox(height: 14),
+          pw.Text('اسناد اصلاحی اثرگذار بر این تنخواه',
+            style: pw.TextStyle(font: font, fontSize: 12, fontWeight: pw.FontWeight.bold, color: _ink)),
+          pw.SizedBox(height: 6),
+          pw.Table(
+            border: pw.TableBorder.all(color: PdfColors.grey300, width: .5),
+            columnWidths: {
+              0: const pw.FlexColumnWidth(1.0),
+              1: const pw.FlexColumnWidth(1.0),
+              2: const pw.FlexColumnWidth(1.15),
+              3: const pw.FlexColumnWidth(1.15),
+              4: const pw.FlexColumnWidth(1.2),
+            },
+            children: [
+              pw.TableRow(repeat: true, decoration: const pw.BoxDecoration(color: _ink),
+                children: ['شماره اصلاحی','سند مرجع','مبلغ قبلی','مبلغ صحیح','اختلاف'].map((v) =>
+                  pw.Padding(padding: const pw.EdgeInsets.all(5),
+                    child: pw.Text(v, textAlign: pw.TextAlign.center,
+                      style: pw.TextStyle(font: font, fontSize: 7, color: PdfColors.white,
+                        fontWeight: pw.FontWeight.bold)))).toList()),
+              ...corrections.map((v) => pw.TableRow(children: [
+                _cell(font, v['voucher_number']?.toString() ?? '', center: true),
+                _cell(font, v['original_document_number']?.toString() ?? '', center: true),
+                _cell(font, _rial(v['original_amount_rial']), center: true),
+                _cell(font, _rial(v['corrected_amount_rial']), center: true),
+                _cell(font, _rial(v['difference_rial']), center: true),
+              ])),
+            ]),
+          pw.SizedBox(height: 5),
+          ...corrections.map((v) => pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 3),
+            child: pw.Text('دلیل ${v['voucher_number']}: ${v['reason']}',
+              style: pw.TextStyle(font: font, fontSize: 7, color: PdfColors.grey800)))),
+        ],
         pw.SizedBox(height: 10),
         pw.Container(
           padding: const pw.EdgeInsets.all(10),
