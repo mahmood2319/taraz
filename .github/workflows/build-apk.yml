@@ -2,7 +2,7 @@ name: Build Taraz APK
 
 on:
   push:
-    branches: [ main, feature/petty-cash-period-close-print, feature/correction-vouchers-backup ]
+    branches: [ main, feature/petty-cash-period-close-print, feature/correction-vouchers-backup, feature/taraz-report-corrections-icon ]
   workflow_dispatch:
 
 permissions:
