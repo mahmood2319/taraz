@@ -80,8 +80,9 @@ class AppDatabase {
           category_id INTEGER NOT NULL, amount_rial INTEGER NOT NULL CHECK (amount_rial > 0),
           expense_date TEXT NOT NULL, description TEXT NOT NULL, payee TEXT,
           invoice_number TEXT, movement_id INTEGER NOT NULL UNIQUE, created_at TEXT NOT NULL,
-          updated_at TEXT, period_id INTEGER REFERENCES petty_cash_periods(id), FOREIGN KEY(category_id) REFERENCES expense_categories(id),
+          updated_at TEXT, period_id INTEGER REFERENCES petty_cash_periods(id),
           is_deleted INTEGER NOT NULL DEFAULT 0 CHECK (is_deleted IN (0, 1)),
+          FOREIGN KEY(category_id) REFERENCES expense_categories(id),
           FOREIGN KEY(movement_id) REFERENCES cash_movements(id))''');
         await db.execute('''CREATE TABLE expense_audit_log (
           id INTEGER PRIMARY KEY AUTOINCREMENT, expense_id INTEGER NOT NULL, period_id INTEGER NOT NULL,
