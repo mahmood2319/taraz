@@ -506,7 +506,8 @@ class AppDatabase {
     final db = await database;
     return db.rawQuery("""
       SELECT p.*,
-        COALESCE((SELECT SUM(e.amount_rial) FROM expenses e WHERE e.period_id=p.id AND e.is_deleted=0),0) AS expense_total_rial,
+        COALESCE((SELECT SUM(e.amount_rial) FROM expenses e WHERE e.period_id=p.id AND e.is_deleted=0),0)
+          + COALESCE((SELECT SUM(v.difference_rial) FROM expense_correction_vouchers v WHERE v.effect_period_id=p.id),0) AS expense_total_rial,
         COALESCE((SELECT SUM(m.amount_rial*m.direction) FROM cash_movements m WHERE m.period_id=p.id),0) AS movement_net_rial
       FROM petty_cash_periods p ORDER BY p.id DESC
     """);
@@ -541,7 +542,11 @@ class AppDatabase {
     result['expenses'] = expenses;
     result['correction_vouchers'] = sourceCorrections;
     result['effect_correction_vouchers'] = effectCorrections;
-    result['expense_total_rial'] = expenses.fold<int>(0, (sum, e) => sum + (e['amount_rial'] as num).toInt());
+    final actualExpenseTotal = expenses.fold<int>(0, (sum, e) => sum + (e['amount_rial'] as num).toInt());
+    final correctionNet = effectCorrections.fold<int>(0, (sum, v) => sum + ((v['difference_rial'] as num?)?.toInt() ?? 0));
+    result['actual_expense_total_rial'] = actualExpenseTotal;
+    result['correction_net_rial'] = correctionNet;
+    result['expense_total_rial'] = actualExpenseTotal + correctionNet;
     result['current_balance_rial'] = (result['opening_balance_rial'] as num).toInt() + (totals.first['net'] as num).toInt();
     return result;
   }
@@ -590,7 +595,8 @@ class AppDatabase {
   Future<Map<String, Object?>> activePeriodSummary() async {
     final db = await database;
     final rows = await db.rawQuery("""
-      SELECT p.*, COALESCE((SELECT SUM(amount_rial) FROM expenses e WHERE e.period_id=p.id AND e.is_deleted=0),0) AS expense_total_rial,
+      SELECT p.*, COALESCE((SELECT SUM(amount_rial) FROM expenses e WHERE e.period_id=p.id AND e.is_deleted=0),0)
+        + COALESCE((SELECT SUM(difference_rial) FROM expense_correction_vouchers v WHERE v.effect_period_id=p.id),0) AS expense_total_rial,
       COALESCE((SELECT SUM(amount_rial * direction) FROM cash_movements m WHERE m.period_id=p.id),0) AS movement_net_rial
       FROM petty_cash_periods p WHERE p.status='open' ORDER BY p.id DESC LIMIT 1
     """);
