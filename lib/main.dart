@@ -1302,7 +1302,7 @@ class _PettyCashPeriodDetailPageState extends State<PettyCashPeriodDetailPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Text('سند اصلاحی ${v['voucher_number']}',
                       style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF9A593B))),
-                    Text('مرجع: ${v['original_document_number']}  •  تنخواه اثر: ${_persianDigits(v['effect_period_id'].toString())}'),
+                    Text('مرجع: ${v['original_document_number']}  •  تنخواه اثر: ${_persianDigits(v['effect_period_number'].toString())}'),
                     _summaryLine('مبلغ قبلی', _formatRialArchive((v['original_amount_rial'] as num).toInt())),
                     _summaryLine('مبلغ اصلاح‌شده', _formatRialArchive((v['corrected_amount_rial'] as num).toInt())),
                     _summaryLine('اختلاف', _formatRialArchive((v['difference_rial'] as num).toInt()), emphasize: true),
@@ -1316,7 +1316,7 @@ class _PettyCashPeriodDetailPageState extends State<PettyCashPeriodDetailPage> {
             for (final v in (p['effect_correction_vouchers'] as List).cast<Map<String,Object?>>())
               Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Text('سند ${v['voucher_number']}  •  مرجع ${v['original_document_number']}',
+                  Text('سند ${v['voucher_number']}  •  مرجع ${v['original_document_number']}  •  از تنخواه ${_persianDigits(v['source_period_number'].toString())}',
                     style: const TextStyle(fontWeight: FontWeight.w800)),
                   _summaryLine('مبلغ قبلی', _formatRialArchive((v['original_amount_rial'] as num).toInt())),
                   _summaryLine('مبلغ صحیح', _formatRialArchive((v['corrected_amount_rial'] as num).toInt())),
