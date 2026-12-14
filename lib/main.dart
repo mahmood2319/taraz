@@ -542,9 +542,9 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
             2: const pw.FlexColumnWidth(1.15), 3: const pw.FlexColumnWidth(1.15),
           },
           children: [
-            _summaryRow(font, 'مانده تنخواه قبل', _rial(carry), 'دریافتی این تنخواه', _rial(received)),
-            _summaryRow(font, 'موجودی این تنخواه', _rial(opening + received), 'جمع هزینه‌ها', _rial(total)),
-            _summaryRow(font, 'مانده صندوق در تاریخ ${_date(report['closed_at'])}', _rial(closing), 'تعداد اسناد', _persianDigits(expenses.length.toString())),
+            _summaryRow(_regularPdfFont, 'مانده تنخواه قبل', _rial(carry), 'دریافتی این تنخواه', _rial(received)),
+            _summaryRow(_regularPdfFont, 'موجودی این تنخواه', _rial(opening + received), 'جمع هزینه‌ها', _rial(total)),
+            _summaryRow(_regularPdfFont, 'مانده صندوق در تاریخ ${_date(report['closed_at'])}', _rial(closing), 'تعداد اسناد', _persianDigits(expenses.length.toString())),
           ]),
         pw.SizedBox(height: 14),
         _pdfText('ریز هزینه‌ها', size: 13, bold: true, color: _copper),
@@ -567,10 +567,10 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
             ...expenseGroups.asMap().entries.map((entry) => pw.TableRow(
               decoration: pw.BoxDecoration(color: entry.key.isEven ? PdfColors.white : const PdfColor.fromInt(0xFFFAF6F1)),
               children: [
-              _cell(font, _rial(entry.value.value['total']), center: true),
-              _cell(font, _persianDigits(entry.value.value['count'].toString()), center: true),
-              _cell(font, entry.value.key),
-              _cell(font, _persianDigits((entry.key + 1).toString()), center: true),
+              _cell(_regularPdfFont, _rial(entry.value.value['total']), center: true),
+              _cell(_regularPdfFont, _persianDigits(entry.value.value['count'].toString()), center: true),
+              _cell(_regularPdfFont, entry.value.key),
+              _cell(_regularPdfFont, _persianDigits((entry.key + 1).toString()), center: true),
             ])),
             if (corrections.isNotEmpty)
               pw.TableRow(decoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFFFFF1E6)), children: [
@@ -607,11 +607,11 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
               ...corrections.asMap().entries.map((entry) => pw.TableRow(
                 decoration: pw.BoxDecoration(color: entry.key.isEven ? PdfColors.white : const PdfColor.fromInt(0xFFFAF6F1)),
                 children: [
-                _cell(font, entry.value['voucher_number']?.toString() ?? '', center: true),
-                _cell(font, entry.value['original_document_number']?.toString() ?? '', center: true),
-                _cell(font, _rial(entry.value['original_amount_rial']), center: true),
-                _cell(font, _rial(entry.value['corrected_amount_rial']), center: true),
-                _cell(font, _rial(entry.value['difference_rial']), center: true),
+                _cell(_regularPdfFont, entry.value['voucher_number']?.toString() ?? '', center: true),
+                _cell(_regularPdfFont, entry.value['original_document_number']?.toString() ?? '', center: true),
+                _cell(_regularPdfFont, _rial(entry.value['original_amount_rial']), center: true),
+                _cell(_regularPdfFont, _rial(entry.value['corrected_amount_rial']), center: true),
+                _cell(_regularPdfFont, _rial(entry.value['difference_rial']), center: true),
               ])),
             ]),
           pw.SizedBox(height: 5),
@@ -629,8 +629,8 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
           ])),
         pw.SizedBox(height: 28),
         pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceAround, children: [
-          _signature(font, 'تأیید مدیر واحد', null),
-          _signature(font, 'نام و امضای تنخواه‌دار', _signaturePng),
+          _signature(_regularPdfFont, 'تأیید مدیر واحد', null),
+          _signature(_regularPdfFont, 'نام و امضای تنخواه‌دار', _signaturePng),
         ]),
       ],
     ));
@@ -643,9 +643,9 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
   pw.TableRow _summaryRow(ShapedFont font, String a, String b, String c, String d) =>
     pw.TableRow(children: [
       _cell(_boldPdfFont, a, fill: const PdfColor.fromInt(0xFFE8D8C9)),
-      _cell(font, b, center: true),
+      _cell(_regularPdfFont, b, center: true),
       _cell(_boldPdfFont, c, fill: const PdfColor.fromInt(0xFFE8D8C9)),
-      _cell(font, d, center: true),
+      _cell(_regularPdfFont, d, center: true),
     ]);
 
   pw.Widget _cell(ShapedFont font, String value, {bool center = false, PdfColor? fill}) =>
