@@ -177,11 +177,12 @@ class BackupRestorePage extends StatefulWidget {
 
 class _BackupRestorePageState extends State<BackupRestorePage> {
   final _password = TextEditingController();
+  final _confirmPassword = TextEditingController();
   bool _busy = false;
   String? _lastStatus;
 
   @override
-  void dispose() { _password.dispose(); super.dispose(); }
+  void dispose() { _password.dispose(); _confirmPassword.dispose(); super.dispose(); }
 
   Future<void> _run(Future<void> Function() action, String success) async {
     if (_busy) return;
@@ -194,6 +195,22 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _export() async {
+    if (_password.text.trim().length < 8) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('رمز پشتیبان باید حداقل ۸ نویسه باشد.')));
+      return;
+    }
+    if (_password.text != _confirmPassword.text) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تکرار رمز عبور با رمز اصلی یکسان نیست.')));
+      return;
+    }
+    await _run(
+      () => TarazBackupService.instance.shareEncryptedBackup(_password.text),
+      'فایل پشتیبان آماده و برای اشتراک‌گذاری ارسال شد.');
   }
 
   Future<void> _restore() async {
@@ -232,11 +249,13 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
             decoration: const InputDecoration(labelText: 'رمز عبور پشتیبان',
               helperText: 'حداقل ۸ نویسه؛ برای بازیابی دقیقاً همین رمز لازم است.',
               border: OutlineInputBorder())),
+          const SizedBox(height: 10),
+          TextField(controller: _confirmPassword, obscureText: true,
+            decoration: const InputDecoration(labelText: 'تکرار رمز برای ساخت پشتیبان',
+              border: OutlineInputBorder())),
           const SizedBox(height: 14),
           FilledButton.icon(
-            onPressed: _busy ? null : () => _run(
-              () => TarazBackupService.instance.shareEncryptedBackup(_password.text),
-              'فایل پشتیبان آماده و برای اشتراک‌گذاری ارسال شد.'),
+            onPressed: _busy ? null : _export,
             icon: const Icon(Icons.cloud_upload_outlined),
             label: const Text('ساخت و ارسال فایل پشتیبان')),
           const SizedBox(height: 8),
