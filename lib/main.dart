@@ -399,7 +399,7 @@ class _DashboardPageState extends State<DashboardPage> {
             const SizedBox(height: 12),
             Row(children: [
               Expanded(child: _ActionTile(icon: Icons.receipt_long_outlined, title: 'گزارش‌ها',
-                subtitle: 'ریز و تجمیعی', onTap: () {})),
+                subtitle: 'مشاهده و چاپ گزارش دوره‌ها', onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ReportsPage())))),
               const SizedBox(width: 12),
               Expanded(child: _ActionTile(icon: Icons.format_list_numbered, title: 'شماره تنخواه',
                 subtitle: 'تنظیم و صدور خودکار', onTap: _managePettyCashNumber)),
@@ -1066,6 +1066,138 @@ String _formatRialArchive(int value) {
   final digits = value.abs().toString().replaceAllMapped(
     RegExp(r'(\d)(?=(\d{3})+(?!\d))'), (m) => '${m[1]},');
   return _persianDigits('${value < 0 ? '−' : ''}$digits');
+}
+
+class ReportsPage extends StatefulWidget {
+  const ReportsPage({super.key});
+  @override
+  State<ReportsPage> createState() => _ReportsPageState();
+}
+
+class _ReportsPageState extends State<ReportsPage> {
+  late Future<List<Map<String, Object?>>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = AppDatabase.instance.pettyCashPeriodHistory();
+  }
+
+  Future<void> _openPrint(Map<String, Object?> period) async {
+    try {
+      final report = await AppDatabase.instance.pettyCashPeriodDetails(
+        (period['id'] as num).toInt(),
+      );
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => PeriodPrintPreviewPage(report: report),
+      ));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('گزارش آماده نشد: $e')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('گزارش‌ها')),
+    body: FutureBuilder<List<Map<String, Object?>>>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(child: Text('خطا در دریافت گزارش‌ها: ${snapshot.error}'));
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final periods = snapshot.data!;
+        if (periods.isEmpty) {
+          return const Center(child: Text('برای تهیه گزارش، ابتدا یک تنخواه ثبت کنید.'));
+        }
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  colors: [Color(0xFF34464A), Color(0xFF65776B)],
+                ),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('مرکز گزارش‌های مالی', style: TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 6),
+                  Text('${_persianDigits(periods.length.toString())} دوره ثبت‌شده',
+                    style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  const Text('گزارش هر دوره را مشاهده کنید یا نسخه PDF آن را برای چاپ و امضا آماده کنید.',
+                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            for (final p in periods)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(children: [
+                        const Icon(Icons.assessment_outlined, color: Color(0xFFB56A45)),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(
+                          'گزارش تنخواه شماره ${_persianDigits(p['period_number'].toString())}',
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                        )),
+                        Chip(
+                          label: Text(p['status'] == 'open' ? 'فعال' : 'بسته‌شده'),
+                          backgroundColor: p['status'] == 'open'
+                            ? const Color(0xFFE0EFE5) : const Color(0xFFF3E2D7),
+                        ),
+                      ]),
+                      const SizedBox(height: 8),
+                      _summaryLine('جمع هزینه‌ها',
+                        _formatRialArchive((p['expense_total_rial'] as num?)?.toInt() ?? 0)),
+                      _summaryLine('مانده پایان / فعلی',
+                        _formatRialArchive((p['closing_balance_rial'] as num?)?.toInt() ??
+                          ((p['opening_balance_rial'] as num).toInt() +
+                           (p['movement_net_rial'] as num).toInt()))),
+                      const SizedBox(height: 10),
+                      Row(children: [
+                        Expanded(child: OutlinedButton.icon(
+                          onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => PettyCashPeriodDetailPage(
+                              periodId: (p['id'] as num).toInt(),
+                            ),
+                          )),
+                          icon: const Icon(Icons.visibility_outlined),
+                          label: const Text('مشاهده جزئیات'),
+                        )),
+                        const SizedBox(width: 8),
+                        Expanded(child: FilledButton.icon(
+                          onPressed: () => _openPrint(p),
+                          icon: const Icon(Icons.print_outlined),
+                          label: const Text('پیش‌نمایش چاپ'),
+                        )),
+                      ]),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 class PettyCashArchivePage extends StatefulWidget {
