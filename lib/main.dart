@@ -218,20 +218,26 @@ class _TarazEntryGateState extends State<TarazEntryGate> {
                 const SizedBox(height: 16),
                 TextField(controller: _pin, obscureText: true, maxLength: 6,
                   keyboardType: TextInputType.number, textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white, fontSize: 22, letterSpacing: 8),
-                  decoration: const InputDecoration(counterText: '', hintText: '••••••',
-                    hintStyle: TextStyle(color: Colors.white54),
-                    enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white54)),
-                    focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFE6A47E))))),
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(color: Color(0xFF263B38), fontSize: 22, letterSpacing: 8),
+                  cursorColor: const Color(0xFFB56A45),
+                  decoration: const InputDecoration(filled: true, fillColor: Colors.white,
+                    counterText: '', hintText: '••••••',
+                    hintStyle: TextStyle(color: Colors.black38),
+                    enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFB56A45))),
+                    focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFB56A45), width: 2))))),
                 if (_setup) ...[
                   const SizedBox(height: 8),
                   TextField(controller: _confirm, obscureText: true, maxLength: 6,
                     keyboardType: TextInputType.number, textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: 22, letterSpacing: 8),
-                    decoration: const InputDecoration(counterText: '', hintText: 'تکرار رمز',
-                      hintStyle: TextStyle(color: Colors.white54),
-                      enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white54)),
-                      focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFE6A47E))))),
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(color: Color(0xFF263B38), fontSize: 22, letterSpacing: 8),
+                    cursorColor: const Color(0xFFB56A45),
+                    decoration: const InputDecoration(filled: true, fillColor: Colors.white,
+                      counterText: '', hintText: 'تکرار رمز',
+                      hintStyle: TextStyle(color: Colors.black38),
+                      enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFB56A45))),
+                      focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFB56A45), width: 2))))),
                 ],
                 if (_error != null) Padding(padding: const EdgeInsets.only(top: 10),
                   child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFFD2C2)))),
@@ -520,6 +526,10 @@ class _DashboardPageState extends State<DashboardPage> {
           if (snapshot.hasError) return Center(child: Text('خطا در خواندن اطلاعات: ${snapshot.error}'));
           if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
           final data = snapshot.data!;
+          final activeBalanceRial = data.activePeriod == null
+              ? data.balanceRial
+              : ((data.activePeriod!['current_balance_rial'] as num?)?.toInt() ?? data.balanceRial);
+          final isLowBalance = activeBalanceRial <= 30000000;
           return ListView(padding: const EdgeInsets.all(16), children: [
             Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(
               gradient: const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft,
@@ -528,8 +538,14 @@ class _DashboardPageState extends State<DashboardPage> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('موجودی تنخواه', style: TextStyle(color: Colors.white70, fontSize: 14)),
                 const SizedBox(height: 12),
-                Text('${_formatRial(data.balanceRial)} ریال',
-                  style: const TextStyle(color: Colors.white, fontSize: 27, fontWeight: FontWeight.w800)),
+                Text('${_formatRial(activeBalanceRial)} ریال',
+                  style: TextStyle(color: isLowBalance ? const Color(0xFFFF8A80) : Colors.white,
+                    fontSize: 27, fontWeight: FontWeight.w800)),
+                if (isLowBalance) ...[
+                  const SizedBox(height: 5),
+                  const Text('می‌توانید این تنخواه را ببندید',
+                    style: TextStyle(color: Color(0xFFFF8A80), fontSize: 13, fontWeight: FontWeight.w800)),
+                ],
                 const SizedBox(height: 8),
                 Text('حد بستن دوره: ${_formatRial(data.thresholdRial)} ریال',
                   style: const TextStyle(color: Colors.white70, fontSize: 12)),
@@ -811,10 +827,11 @@ class _PeriodPrintPreviewPageState extends State<PeriodPrintPreviewPage> {
 
   pw.TableRow _summaryRow(ShapedFont font, String a, String b, String c, String d) =>
     pw.TableRow(children: [
-      _cell(_boldPdfFont, a, fill: const PdfColor.fromInt(0xFFE8D8C9)),
+      // Physical PDF order is left-to-right: value first, then its RTL label.
       _cell(_boldPdfFont, b, center: true),
-      _cell(_boldPdfFont, c, fill: const PdfColor.fromInt(0xFFE8D8C9)),
+      _cell(_boldPdfFont, a, fill: const PdfColor.fromInt(0xFFE8D8C9)),
       _cell(_boldPdfFont, d, center: true),
+      _cell(_boldPdfFont, c, fill: const PdfColor.fromInt(0xFFE8D8C9)),
     ]);
 
   pw.Widget _cell(ShapedFont font, String value, {bool center = false, PdfColor? fill}) =>
