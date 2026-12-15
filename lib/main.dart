@@ -225,7 +225,7 @@ class _TarazEntryGateState extends State<TarazEntryGate> {
                     counterText: '', hintText: '••••••',
                     hintStyle: TextStyle(color: Colors.black38),
                     enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFB56A45))),
-                    focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFB56A45), width: 2))))),
+                    focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFB56A45), width: 2)))),
                 if (_setup) ...[
                   const SizedBox(height: 8),
                   TextField(controller: _confirm, obscureText: true, maxLength: 6,
@@ -237,7 +237,7 @@ class _TarazEntryGateState extends State<TarazEntryGate> {
                       counterText: '', hintText: 'تکرار رمز',
                       hintStyle: TextStyle(color: Colors.black38),
                       enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFB56A45))),
-                      focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFB56A45), width: 2))))),
+                      focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFB56A45), width: 2)))),
                 ],
                 if (_error != null) Padding(padding: const EdgeInsets.only(top: 10),
                   child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFFD2C2)))),
